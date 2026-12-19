@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"iter"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/i2y/orochi"
@@ -14,6 +15,7 @@ import (
 	"google.golang.org/adk/v2/agent"
 	"google.golang.org/adk/v2/agent/llmagent"
 	"google.golang.org/adk/v2/model"
+	"google.golang.org/adk/v2/plugin"
 	"google.golang.org/adk/v2/runner"
 	"google.golang.org/adk/v2/session"
 	"google.golang.org/adk/v2/tool"
@@ -24,67 +26,129 @@ import (
 	"github.com/i2y/orochi-codemode/adk"
 )
 
-// scriptedModel stands in for the LLM: it calls the tool with a program, and
-// when the response of the tool comes back, it answers with text.
-type scriptedModel struct{ tool, code string }
+// separator parts the programs of a question.
+const separator = "\n===\n"
 
-func (scriptedModel) Name() string                     { return "scripted" }
-func (scriptedModel) Capabilities() model.Capabilities { return model.Capabilities{} }
+// scriptedModel stands in for the LLM: it runs the programs of the question
+// with the tool, one at a time, and then answers "done". It keeps the tools
+// that the agent offered it.
+type scriptedModel struct {
+	tool    string
+	mu      sync.Mutex
+	offered map[string]string
+}
 
-func (m scriptedModel) GenerateContent(_ context.Context, req *model.LLMRequest, _ bool) iter.Seq2[*model.LLMResponse, error] {
+func (*scriptedModel) Name() string                     { return "scripted" }
+func (*scriptedModel) Capabilities() model.Capabilities { return model.Capabilities{} }
+
+func (m *scriptedModel) GenerateContent(_ context.Context, req *model.LLMRequest, _ bool) iter.Seq2[*model.LLMResponse, error] {
+	m.mu.Lock()
+	if m.offered == nil {
+		m.offered = map[string]string{}
+	}
+	if req.Config != nil {
+		for _, t := range req.Config.Tools {
+			for _, d := range t.FunctionDeclarations {
+				m.offered[d.Name] = d.Description
+			}
+		}
+	}
+	m.mu.Unlock()
+	var programs []string
+	done := 0
+	for _, c := range req.Contents {
+		for _, p := range c.Parts {
+			switch {
+			case p.FunctionResponse != nil:
+				done++
+			case c.Role == genai.RoleUser && p.Text != "":
+				programs, done = strings.Split(p.Text, separator), 0
+			}
+		}
+	}
 	return func(yield func(*model.LLMResponse, error) bool) {
-		last := req.Contents[len(req.Contents)-1]
 		part := genai.NewPartFromText("done")
-		if last.Parts[0].FunctionResponse == nil {
-			part = genai.NewPartFromFunctionCall(m.tool, map[string]any{"code": m.code})
+		if done < len(programs) {
+			part = genai.NewPartFromFunctionCall(m.tool, map[string]any{"code": programs[done]})
 		}
 		yield(&model.LLMResponse{Content: genai.NewContentFromParts([]*genai.Part{part}, genai.RoleModel)}, nil)
 	}
 }
 
-// run lets an agent with the tool ct answer one question, and returns the
-// response that the tool gave to the model, the state of the session after,
-// and the last text of the model.
-func run(t *testing.T, ct tool.Tool, code string) (map[string]any, session.State, string) {
+// newRunner returns the runner of an agent with the model m, and its
+// sessions.
+func newRunner(t *testing.T, m model.LLM, tools []tool.Tool, toolsets []tool.Toolset, plugins ...*plugin.Plugin) (*runner.Runner, session.Service) {
 	t.Helper()
-	a, err := llmagent.New(llmagent.Config{
-		Name: "orders", Model: scriptedModel{ct.Name(), code}, Tools: []tool.Tool{ct},
-	})
+	a, err := llmagent.New(llmagent.Config{Name: "orders", Model: m, Tools: tools, Toolsets: toolsets})
 	if err != nil {
 		t.Fatal(err)
 	}
 	sessions := session.InMemoryService()
-	r, err := runner.New(runner.Config{AppName: "test", Agent: a, SessionService: sessions, AutoCreateSession: true})
+	r, err := runner.New(runner.Config{
+		AppName: "test", Agent: a, SessionService: sessions, AutoCreateSession: true,
+		PluginConfig: runner.PluginConfig{Plugins: plugins},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var response map[string]any
+	return r, sessions
+}
+
+// ask runs the programs as one question in the session id, and returns the
+// responses of the tool to the model and the last text of the model.
+func ask(ctx context.Context, r *runner.Runner, id, programs string) ([]map[string]any, string, error) {
+	var responses []map[string]any
 	var text string
-	question := genai.NewContentFromText("question", genai.RoleUser)
-	for event, err := range r.Run(t.Context(), "user", "session", question, agent.RunConfig{}) {
+	question := genai.NewContentFromText(programs, genai.RoleUser)
+	for event, err := range r.Run(ctx, "user", id, question, agent.RunConfig{}) {
 		if err != nil {
-			t.Fatalf("the agent failed: %v", err)
+			return responses, text, err
 		}
 		if event.Content == nil {
 			continue
 		}
 		for _, p := range event.Content.Parts {
 			if p.FunctionResponse != nil {
-				response = p.FunctionResponse.Response
+				responses = append(responses, p.FunctionResponse.Response)
 			}
 			if p.Text != "" {
 				text = p.Text
 			}
 		}
 	}
-	if response == nil {
+	return responses, text, nil
+}
+
+// run lets an agent with the tool ct answer one question, the program code,
+// and returns the response that the tool gave to the model, the state of the
+// session after, and the last text of the model.
+func run(t *testing.T, ct tool.Tool, code string) (map[string]any, session.State, string) {
+	t.Helper()
+	r, sessions := newRunner(t, &scriptedModel{tool: ct.Name()}, []tool.Tool{ct}, nil)
+	return answer(t, r, sessions, code)
+}
+
+// runCodeMode is run for an agent with the Toolset ts.
+func runCodeMode(t *testing.T, ts *adk.Toolset, code string) (map[string]any, session.State, string) {
+	t.Helper()
+	r, sessions := newRunner(t, &scriptedModel{tool: codemode.Name}, nil, []tool.Toolset{ts}, ts.Plugin())
+	return answer(t, r, sessions, code)
+}
+
+func answer(t *testing.T, r *runner.Runner, sessions session.Service, code string) (map[string]any, session.State, string) {
+	t.Helper()
+	responses, text, err := ask(t.Context(), r, "session", code)
+	if err != nil {
+		t.Fatalf("the agent failed: %v", err)
+	}
+	if len(responses) == 0 {
 		t.Fatal("the tool gave no response")
 	}
 	got, err := sessions.Get(t.Context(), &session.GetRequest{AppName: "test", UserID: "user", SessionID: "session"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return response, got.Session.State(), text
+	return responses[len(responses)-1], got.Session.State(), text
 }
 
 var lookupOrder = orochi.Tool{
@@ -180,50 +244,173 @@ func TestCodeMode(t *testing.T) {
 			}
 			return map[string]any{"kept": in.Key}, nil
 		})
-	ct, s, err := adk.CodeMode([]tool.Tool{getOrder, remember}, codemode.Config{
+	ts, err := adk.CodeMode([]tool.Tool{getOrder, remember}, codemode.Config{
 		ExecOptions: orochi.ExecOptions{Stdlib: stdlib.FS},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	m := &scriptedModel{tool: codemode.Name}
+	r, sessions := newRunner(t, m, nil, []tool.Toolset{ts}, ts.Plugin())
+	responses, _, err := ask(t.Context(), r, "session", `import tools
+total = sum(tools.get_order(id=i)["total"] for i in (1, 2, 3))
+tools.remember(key="total", value=str(total))["kept"] + " " + str(total)`+separator+"total + 1"+separator+"import tools\ntools.get_order(id=9)")
+	if err != nil || len(responses) != 3 {
+		t.Fatalf("%d responses, %v", len(responses), err)
+	}
+	if res := responses[0]; res["stop"] != "finished" || res["value"] != "'total 600'" || res["tool_calls"] != float64(4) {
+		t.Errorf("a program that calls the tools: %v", res)
+	}
+	// The names of a program stay for the next programs of the invocation.
+	if res := responses[1]; res["value"] != "601" {
+		t.Errorf("the next program: %v", res)
+	}
+	exc, _ := responses[2]["exception"].(map[string]any)
+	if exc["type"] != "tools.ToolError" || !strings.Contains(fmt.Sprint(exc["message"]), "no order 9") {
+		t.Errorf("a tool that fails: %v", responses[2])
+	}
+	got, err := sessions.Get(t.Context(), &session.GetRequest{AppName: "test", UserID: "user", SessionID: "session"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, err := got.Session.State().Get("total"); err != nil || v != "600" {
+		t.Errorf("the state that a tool of the program set: %v, %v", v, err)
+	}
+	// The model sees one tool, whose description lists the tools.
+	if len(m.offered) != 1 {
+		t.Errorf("the model saw the tools %v, want only %s", m.offered, codemode.Name)
+	}
 	for _, want := range []string{
 		"\nget_order(id: int)\n    Returns an order.\n    id: The number of the order.\n",
 		"\nremember(key: str, value: str)\n    Keeps a note in the session.\n",
 	} {
-		if !strings.Contains(ct.Description(), want) {
-			t.Errorf("Description has no %q:\n%s", want, ct.Description())
+		if !strings.Contains(m.offered[codemode.Name], want) {
+			t.Errorf("the description has no %q:\n%s", want, m.offered[codemode.Name])
 		}
 	}
-
-	res, state, _ := run(t, ct, `import tools
-total = sum(tools.get_order(id=i)["total"] for i in (1, 2, 3))
-tools.remember(key="total", value=str(total))["kept"] + " " + str(total)`)
-	if res["stop"] != "finished" || res["value"] != "'total 600'" || res["tool_calls"] != float64(4) {
-		t.Errorf("a program that calls the tools: %v", res)
+	// The next invocation of the conversation has a Session of its own.
+	responses, _, err = ask(t.Context(), r, "session", "total")
+	if exc, _ := responses[0]["exception"].(map[string]any); err != nil || exc["type"] != "NameError" {
+		t.Errorf("the next invocation: %v, %v", responses, err)
 	}
-	if v, err := state.Get("total"); err != nil || v != "600" {
-		t.Errorf("the state that a tool of the program set: %v, %v", v, err)
+	if n := adk.OpenRuns(ts); n != 0 {
+		t.Errorf("%d Sessions are open after the invocations", n)
+	}
+}
+
+// TestCodeModeRunsAreApart checks that each invocation has a Session of its
+// own, which closes when the invocation ends, fails or is left.
+func TestCodeModeRunsAreApart(t *testing.T) {
+	var mu sync.Mutex
+	var made []*codemode.Session
+	*adk.TestHookSession = func(s *codemode.Session) {
+		mu.Lock()
+		defer mu.Unlock()
+		made = append(made, s)
+	}
+	defer func() { *adk.TestHookSession = nil }()
+
+	ts, err := adk.CodeMode(nil, codemode.Config{ExecOptions: orochi.ExecOptions{Stdlib: stdlib.FS}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, _ := newRunner(t, &scriptedModel{tool: codemode.Name}, nil, []tool.Toolset{ts}, ts.Plugin())
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			responses, _, err := ask(t.Context(), r, fmt.Sprint("session", i), fmt.Sprintf("x = %d", i)+separator+"x")
+			if err != nil || len(responses) != 2 || responses[1]["value"] != fmt.Sprint(i) {
+				t.Errorf("invocation %d saw %v, %v", i, responses, err)
+			}
+		})
+	}
+	wg.Wait()
+	failing, _ := newRunner(t, failingModel{}, nil, []tool.Toolset{ts}, ts.Plugin())
+	if _, _, err := ask(t.Context(), failing, "failing", "x = 1"); err == nil {
+		t.Error("the invocation whose model fails did not fail")
+	}
+	for range r.Run(t.Context(), "user", "left", genai.NewContentFromText("x = 1", genai.RoleUser), agent.RunConfig{}) {
+		break
 	}
 
-	res, _, _ = run(t, ct, "import tools\ntools.get_order(id=9)")
-	exc, _ := res["exception"].(map[string]any)
-	if exc["type"] != "tools.ToolError" || !strings.Contains(fmt.Sprint(exc["message"]), "no order 9") {
-		t.Errorf("a tool that fails: %v", res)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(made) != 8+2 {
+		t.Fatalf("%d Sessions, want one for each of the 10 invocations", len(made))
+	}
+	for i, s := range made {
+		if _, err := s.Run(t.Context(), "1"); err == nil {
+			t.Errorf("the Session of invocation %d is open after it", i)
+		}
+	}
+	if n := adk.OpenRuns(ts); n != 0 {
+		t.Errorf("%d Sessions are open after the invocations", n)
+	}
+}
+
+// failingModel is a model whose calls fail.
+type failingModel struct{}
+
+func (failingModel) Name() string                     { return "failing" }
+func (failingModel) Capabilities() model.Capabilities { return model.Capabilities{} }
+func (failingModel) GenerateContent(context.Context, *model.LLMRequest, bool) iter.Seq2[*model.LLMResponse, error] {
+	return func(yield func(*model.LLMResponse, error) bool) { yield(nil, errors.New("the model is down")) }
+}
+
+// TestCodeModeResumedRun checks that a Session stays open while a run of its
+// invocation goes on, such as one that started with the answer to a
+// confirmation before the first run ended.
+func TestCodeModeResumedRun(t *testing.T) {
+	var made []*codemode.Session
+	*adk.TestHookSession = func(s *codemode.Session) { made = append(made, s) }
+	defer func() { *adk.TestHookSession = nil }()
+	ts, err := adk.CodeMode(nil, codemode.Config{ExecOptions: orochi.ExecOptions{Stdlib: stdlib.FS}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := adk.Open(ts, "e-1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(made) != 1 {
+		t.Fatalf("%d Sessions for one invocation", len(made))
+	}
+	adk.Release(ts, "e-1")
+	if _, err := made[0].Run(t.Context(), "x = 1"); err != nil {
+		t.Errorf("the Session closed while a run of its invocation goes on: %v", err)
+	}
+	adk.Release(ts, "e-1")
+	if _, err := made[0].Run(t.Context(), "x"); err == nil {
+		t.Error("the Session is open after the last run of its invocation")
+	}
+	adk.Release(ts, "e-2") // An invocation that the Plugin did not open.
+	if n := adk.OpenRuns(ts); n != 0 {
+		t.Errorf("%d Sessions are open", n)
+	}
+}
+
+func TestCodeModeWithoutPlugin(t *testing.T) {
+	ts, err := adk.CodeMode(nil, codemode.Config{ExecOptions: orochi.ExecOptions{Stdlib: stdlib.FS}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, _ := newRunner(t, &scriptedModel{tool: codemode.Name}, nil, []tool.Toolset{ts})
+	if _, _, err := ask(t.Context(), r, "session", "1"); err == nil || !strings.Contains(err.Error(), "add the Plugin of the Toolset to the runner") {
+		t.Errorf("an invocation without the Plugin: %v", err)
 	}
 }
 
 func TestCodeModeConfirmation(t *testing.T) {
 	refund := mustTool(t, functiontool.Config{Name: "refund", Description: "Refunds an order.", RequireConfirmation: true},
 		func(_ agent.Context, in orderID) (string, error) { return "refunded", nil })
-	ct, s, err := adk.CodeMode([]tool.Tool{refund}, codemode.Config{ExecOptions: orochi.ExecOptions{Stdlib: stdlib.FS}})
+	ts, err := adk.CodeMode([]tool.Tool{refund}, codemode.Config{ExecOptions: orochi.ExecOptions{Stdlib: stdlib.FS}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
 	// The call fails in the program, which goes on, and the agent does not
 	// stop to ask for a confirmation of the program: the model answers.
-	res, _, text := run(t, ct, `import tools
+	res, _, text := runCodeMode(t, ts, `import tools
 try:
     tools.refund(id=1)
 except tools.ToolError as e:
@@ -249,7 +436,7 @@ func TestCodeModeRefuses(t *testing.T) {
 	long := mustTool(t, functiontool.Config{Name: "slow", Description: "Takes a day.", IsLongRunning: true},
 		func(agent.Context, none) (string, error) { return "started", nil })
 	for name, refused := range map[string]tool.Tool{"a long-running tool": long, "a tool that is not a function": declared{}} {
-		if _, _, err := adk.CodeMode([]tool.Tool{refused}, codemode.Config{}); err == nil {
+		if ts, err := adk.CodeMode([]tool.Tool{refused}, codemode.Config{}); err == nil || ts != nil {
 			t.Errorf("%s: no error", name)
 		}
 	}

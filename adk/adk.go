@@ -3,8 +3,9 @@
 // calls Go functions, or the other tools of the agent, as Python functions.
 //
 // NewTool makes the tool from an orochi.Executor, whose ExecOptions.Tools are
-// the functions. CodeMode makes it from function tools of ADK, such as those
-// that functiontool.New makes.
+// the functions. CodeMode makes a Toolset that gives each invocation of the
+// runner the tool, with function tools of ADK, such as those that
+// functiontool.New makes, as the functions.
 package adk
 
 import (
@@ -15,10 +16,13 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/i2y/orochi"
 	"google.golang.org/adk/v2/agent"
+	"google.golang.org/adk/v2/plugin"
 	"google.golang.org/adk/v2/tool"
 	"google.golang.org/adk/v2/tool/functiontool"
 	"google.golang.org/adk/v2/tool/toolconfirmation"
@@ -64,31 +68,141 @@ func newTool(opts codemode.Options, description string, run func(context.Context
 	})
 }
 
-// CodeMode returns the tool whose programs call tools as Python functions, and
-// the Session in which the programs run; Close it when the conversation ends.
-// The programs of all the calls of the tool share the Session, so give each
-// conversation a tool of its own. Give the agent the tool in place of tools,
-// and keep with the agent those that Tool refuses.
-func CodeMode(tools []tool.Tool, cfg codemode.Config) (tool.Tool, *codemode.Session, error) {
+// testHookSession, when set, sees the Session of each invocation.
+var testHookSession func(*codemode.Session)
+
+// plugins numbers the plugins of the Toolsets, as the plugins of a runner need
+// names of their own.
+var plugins atomic.Int64
+
+// CodeMode returns the Toolset whose one tool runs Python programs that call
+// tools as Python functions. Each invocation of the runner has a Session of its
+// own, which closes when the invocation ends or fails, so the names that a
+// program defines stay for the next programs of the invocation, and no other
+// invocation sees them.
+//
+// Give the agent the Toolset, in llmagent.Config.Toolsets, in place of tools,
+// and keep with the agent those that Tool refuses. Add the Plugin of the
+// Toolset to the runner, in runner.Config.PluginConfig: it opens and closes the
+// Sessions, and without it the invocations of the agent fail.
+func CodeMode(tools []tool.Tool, cfg codemode.Config) (*Toolset, error) {
 	opts := cfg.ExecOptions
 	opts.Tools = slices.Clone(opts.Tools)
 	for _, t := range tools {
 		ot, err := Tool(t)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		opts.Tools = append(opts.Tools, ot)
 	}
+	// A Session that runs nothing checks the tools and gives the description,
+	// without an interpreter.
 	s, err := codemode.NewSession(opts)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	ct, err := newTool(cfg.Options, s.Describe(), s.Run)
+	description := s.Describe()
+	s.Close()
+	if _, err := newTool(cfg.Options, description, nil); err != nil {
+		return nil, err
+	}
+	ts := &Toolset{opts: opts, options: cfg.Options, description: description, runs: map[string]*run{}}
+	ts.plugin, err = plugin.New(plugin.Config{
+		Name: fmt.Sprintf("orochi-codemode-%d", plugins.Add(1)),
+		BeforeRunCallback: func(ic agent.InvocationContext) (*genai.Content, error) {
+			return nil, ts.open(ic.InvocationID())
+		},
+		AfterRunCallback: func(ic agent.InvocationContext) { ts.release(ic.InvocationID()) },
+	})
 	if err != nil {
-		s.Close()
-		return nil, nil, err
+		return nil, err
 	}
-	return ct, s, nil
+	return ts, nil
+}
+
+// Toolset is the tool.Toolset that CodeMode returns.
+type Toolset struct {
+	opts        orochi.ExecOptions
+	options     codemode.Options
+	description string
+	plugin      *plugin.Plugin
+
+	mu   sync.Mutex
+	runs map[string]*run
+}
+
+var _ tool.Toolset = (*Toolset)(nil)
+
+// run is the Session of an invocation, and the tool that runs programs in it.
+type run struct {
+	session *codemode.Session
+	tool    tool.Tool
+	// users is the number of the runs of the runner in the invocation that
+	// have not ended. An invocation that waits for an answer, such as a
+	// confirmation, goes on in a run of its own, which can start before the
+	// first has ended.
+	users int
+}
+
+// Name returns the name of the Toolset.
+func (ts *Toolset) Name() string { return "orochi-codemode" }
+
+// Tools returns the tool of the invocation of ctx.
+func (ts *Toolset) Tools(ctx agent.ReadonlyContext) ([]tool.Tool, error) {
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	r := ts.runs[ctx.InvocationID()]
+	if r == nil {
+		return nil, errors.New("adk: the invocation has no Session: add the Plugin of the Toolset to the runner, in runner.Config.PluginConfig")
+	}
+	return []tool.Tool{r.tool}, nil
+}
+
+// Plugin returns the plugin of the runner that opens the Session of each
+// invocation and closes it when the invocation ends.
+func (ts *Toolset) Plugin() *plugin.Plugin { return ts.plugin }
+
+// open starts a run of the invocation id, and opens its Session in its first.
+func (ts *Toolset) open(id string) error {
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	r := ts.runs[id]
+	if r == nil {
+		s, err := codemode.NewSession(ts.opts)
+		if err != nil {
+			return err
+		}
+		t, err := newTool(ts.options, ts.description, s.Run)
+		if err != nil {
+			s.Close()
+			return err
+		}
+		r = &run{session: s, tool: t}
+		ts.runs[id] = r
+		if testHookSession != nil {
+			testHookSession(s)
+		}
+	}
+	r.users++
+	return nil
+}
+
+// release ends a run of the invocation id, and closes its Session after its
+// last.
+func (ts *Toolset) release(id string) {
+	ts.mu.Lock()
+	r := ts.runs[id]
+	if r == nil {
+		ts.mu.Unlock()
+		return
+	}
+	if r.users--; r.users > 0 {
+		ts.mu.Unlock()
+		return
+	}
+	delete(ts.runs, id)
+	ts.mu.Unlock()
+	r.session.Close()
 }
 
 // functionTool is the method set by which ADK runs a function tool.
