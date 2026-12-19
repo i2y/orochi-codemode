@@ -9,15 +9,15 @@ This repository fits Code Mode to each framework of orochi's [guide to agent fra
 - `NewTool` makes a tool of the framework from an `orochi.Executor`. The program calls the Go functions of the Executor's `ExecOptions.Tools`.
 - `CodeMode` makes the tool from the tools that the agent already has. The program calls them in place of the model.
 
-| Framework | Package | `CodeMode` takes |
-|---|---|---|
-| [Eino](https://github.com/cloudwego/eino) | `github.com/i2y/orochi-codemode/eino` | the tools of a `compose.ToolsNodeConfig`; it is a middleware of the agent |
-| [ADK Go](https://github.com/google/adk-go) (v2) | `github.com/i2y/orochi-codemode/adk` | function tools, such as `functiontool.New` makes |
-| [Genkit Go](https://github.com/firebase/genkit) | `github.com/i2y/orochi-codemode/genkitgo` | `ai.Tool` |
-| [Microsoft Agent Framework](https://github.com/microsoft/agent-framework-go) | `github.com/i2y/orochi-codemode/agentframework` | `tool.FuncTool` |
-| [LangChainGo](https://github.com/tmc/langchaingo) | `github.com/i2y/orochi-codemode/langchaingo` | `tools.Tool` |
-| [Anthropic SDK](https://github.com/anthropics/anthropic-sdk-go) | `github.com/i2y/orochi-codemode/anthropicsdk` | `anthropic.BetaTool`, as the SDK's tool runner runs |
-| [OpenAI SDK](https://github.com/openai/openai-go) | `github.com/i2y/orochi-codemode/openaisdk` | (none: the SDK has no tool type that holds a Go function) |
+| Framework | Package | `CodeMode` takes | `CodeMode` gives |
+|---|---|---|---|
+| [Eino](https://github.com/cloudwego/eino) | `github.com/i2y/orochi-codemode/eino` | the tools of a `compose.ToolsNodeConfig` | a middleware of the agent |
+| [ADK Go](https://github.com/google/adk-go) (v2) | `github.com/i2y/orochi-codemode/adk` | function tools, such as `functiontool.New` makes | a `Toolset`, with a `Plugin` for the runner |
+| [Genkit Go](https://github.com/firebase/genkit) | `github.com/i2y/orochi-codemode/genkitgo` | `ai.Tool` | an `ai.Tool` and a `codemode.Session` |
+| [Microsoft Agent Framework](https://github.com/microsoft/agent-framework-go) | `github.com/i2y/orochi-codemode/agentframework` | `tool.FuncTool` | a middleware of the agent |
+| [LangChainGo](https://github.com/tmc/langchaingo) | `github.com/i2y/orochi-codemode/langchaingo` | `tools.Tool` | a `tools.Tool` and a `codemode.Session` |
+| [Anthropic SDK](https://github.com/anthropics/anthropic-sdk-go) | `github.com/i2y/orochi-codemode/anthropicsdk` | `anthropic.BetaTool`, as the SDK's tool runner runs | a `CodeTool` and a `codemode.Session` |
+| [OpenAI SDK](https://github.com/openai/openai-go) | `github.com/i2y/orochi-codemode/openaisdk` | (none: the SDK has no tool type that holds a Go function) | |
 
 Each package is a Go module of its own, so that a program gets only the framework that it uses. The root package, `github.com/i2y/orochi-codemode`, has what they share.
 
@@ -48,16 +48,25 @@ a, err := llmagent.New(llmagent.Config{
 
 ## From the tools of the agent
 
-`CodeMode` turns each tool into a Python function, whose signature comes from the JSON Schema of the tool's arguments:
+`CodeMode` turns each tool into a Python function, whose signature comes from the JSON Schema of the tool's arguments. With ADK Go, it gives the agent a `Toolset`, and the runner its `Plugin`:
 
 ```go
-runPython, session, err := adk.CodeMode([]tool.Tool{getOrder, remember}, codemode.Config{
+codeMode, err := adk.CodeMode([]tool.Tool{getOrder, remember}, codemode.Config{
 	ExecOptions: orochi.ExecOptions{Stdlib: stdlib.FS},
 })
 if err != nil {
 	log.Fatal(err)
 }
-defer session.Close()
+a, err := llmagent.New(llmagent.Config{
+	Name: "orders", Model: m, Toolsets: []tool.Toolset{codeMode},
+})
+if err != nil {
+	log.Fatal(err)
+}
+r, err := runner.New(runner.Config{
+	AppName: "orders", Agent: a, SessionService: session.InMemoryService(),
+	PluginConfig: runner.PluginConfig{Plugins: []*plugin.Plugin{codeMode.Plugin()}},
+})
 ```
 
 The model sees one tool, `run_python`, whose description lists the functions:
@@ -82,7 +91,9 @@ total
 
 One call of `run_python` made four calls of the tools, and only the total went back to the model. A tool that fails raises `tools.ToolError` in the program, which can go on.
 
-In Eino, `CodeMode` returns a middleware of the agent instead, and the calls of a program go through a `compose.ToolsNode`, so that the callbacks, the middleware and the handlers of the agent see them:
+In the Microsoft Agent Framework, `CodeMode` returns a middleware of the agent, for `agent.Config.Middlewares`, which gives each run of the agent the tool.
+
+In Eino, `CodeMode` returns a middleware of the agent too, and the calls of a program go through a `compose.ToolsNode`, so that the callbacks, the middleware and the handlers of the agent see them:
 
 ```go
 mw, err := eino.CodeMode(ctx, &eino.Config{
@@ -111,8 +122,10 @@ What goes wrong in a program is an answer for the model, which can send a progra
 The names that a program defines stay for the next program of the same session.
 
 - With `NewTool`, the Executor is the session.
-- `CodeMode` returns a `codemode.Session`. The programs of all the calls of the tool share it, so give each conversation a tool of its own, and close the Session when the conversation ends. Its Executor starts at the first program.
-- In Eino, each run of the agent has a Session of its own, which closes when the run ends or fails.
+- In Eino and the Microsoft Agent Framework, each run of the agent has a Session of its own, and in ADK Go each invocation of the runner. The Session closes when the run ends or fails, and no other run sees its names, even when one agent serves many conversations.
+- In Genkit Go, LangChainGo and the Anthropic SDK, `CodeMode` returns a `codemode.Session` beside the tool. The programs of all the calls of the tool share it, so give each conversation a tool of its own, and close the Session when the conversation ends.
+
+A Session starts its Executor at its first program.
 
 ## What a program cannot call
 
