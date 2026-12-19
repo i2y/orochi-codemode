@@ -4,7 +4,8 @@
 // functions.
 //
 // NewTool makes the tool from an orochi.Executor, whose ExecOptions.Tools are
-// the functions. CodeMode makes it from tools of the framework.
+// the functions. CodeMode makes a middleware of the agent, which gives each run
+// of the agent the tool, with tools of the framework as the functions.
 package agentframework
 
 import (
@@ -12,9 +13,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"iter"
 	"slices"
 
 	"github.com/i2y/orochi"
+	"github.com/microsoft/agent-framework-go/agent"
+	"github.com/microsoft/agent-framework-go/message"
 	"github.com/microsoft/agent-framework-go/tool"
 	"github.com/microsoft/agent-framework-go/tool/functool"
 
@@ -46,32 +50,60 @@ func newTool(opts codemode.Options, description string, run func(context.Context
 	})
 }
 
-// CodeMode returns the tool whose programs call tools as Python functions,
-// and the Session in which the programs run; Close it when the conversation
-// ends. The programs of all the calls of the tool share the Session, so give
-// each conversation a tool of its own. Give the agent the tool in place of
-// tools, and keep with the agent those that must ask a person, which Tool
-// refuses.
-func CodeMode(tools []tool.Tool, cfg codemode.Config) (tool.FuncTool, *codemode.Session, error) {
+// testHookSession, when set, sees the Session of each run.
+var testHookSession func(*codemode.Session)
+
+// CodeMode returns the middleware of an agent that gives each run of the agent
+// the tool whose programs call tools as Python functions. Each run has a
+// Session of its own, which closes when the run ends or fails, so the names
+// that a program defines stay for the next programs of the run, and no other
+// run sees them. Register the middleware in agent.Config.Middlewares, or with
+// agent.WithMiddleware, in place of tools, and keep with the agent those that
+// must ask a person, which Tool refuses.
+func CodeMode(tools []tool.Tool, cfg codemode.Config) (agent.Middleware, error) {
 	opts := cfg.ExecOptions
 	opts.Tools = slices.Clone(opts.Tools)
 	for _, t := range tools {
 		ot, err := Tool(t)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		opts.Tools = append(opts.Tools, ot)
 	}
+	// A Session that runs nothing checks the tools and gives the description,
+	// without an interpreter.
 	s, err := codemode.NewSession(opts)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	ft, err := newTool(cfg.Options, s.Describe(), s.Run)
-	if err != nil {
-		s.Close()
-		return nil, nil, err
+	description := s.Describe()
+	s.Close()
+	if _, err := newTool(cfg.Options, description, nil); err != nil {
+		return nil, err
 	}
-	return ft, s, nil
+	return agent.Hooks{Agent: func(next agent.RunFunc, ctx context.Context, messages []*message.Message, options ...agent.Option) iter.Seq2[*agent.ResponseUpdate, error] {
+		return func(yield func(*agent.ResponseUpdate, error) bool) {
+			s, err := codemode.NewSession(opts)
+			if err != nil {
+				yield(nil, err)
+				return
+			}
+			defer s.Close()
+			if testHookSession != nil {
+				testHookSession(s)
+			}
+			ft, err := newTool(cfg.Options, description, s.Run)
+			if err != nil {
+				yield(nil, err)
+				return
+			}
+			for update, err := range next(ctx, messages, append(slices.Clone(options), agent.WithTool(ft))...) {
+				if !yield(update, err) {
+					return
+				}
+			}
+		}
+	}}, nil
 }
 
 // Tool returns the orochi.Tool by which a program calls t. t must be a
