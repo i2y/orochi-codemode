@@ -268,7 +268,9 @@ func (weather) Declaration() *genai.FunctionDeclaration {
 		Required:   []string{"city"},
 	}}
 }
-func (weather) Run(agent.Context, any) (map[string]any, error) { return map[string]any{"sky": "clear"}, nil }
+func (weather) Run(agent.Context, any) (map[string]any, error) {
+	return map[string]any{"sky": "clear"}, nil
+}
 
 func TestToolGenaiSchema(t *testing.T) {
 	ot, err := adk.Tool(weather{})
