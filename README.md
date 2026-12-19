@@ -120,7 +120,7 @@ A program cannot stop to wait for a person, or for a long task. `CodeMode` refus
 
 - a tool that requires approval or confirmation, or that interrupts the agent: give it to the agent itself;
 - a long-running tool of ADK Go;
-- a tool of Eino that returns more than text;
+- a tool that returns more than text, such as an enhanced tool of Eino or a multipart tool of Genkit Go;
 - a tool that only the caller of the agent runs.
 
 A tool that acts on the agent, such as by a transfer to another agent, does so once the program has ended. Give such tools to the agent itself.
