@@ -1,0 +1,11 @@
+# Generates the code of the service that the tests serve:
+#   cd connectgo/internal && buf generate && buf build -o ../testdata/api.binpb
+# The generators are those of the versions in connectgo/go.mod.
+version: v2
+plugins:
+  - local: ["go", "run", "google.golang.org/protobuf/cmd/protoc-gen-go"]
+    out: gen
+    opt: paths=source_relative
+  - local: ["go", "run", "connectrpc.com/connect/v2/cmd/protoc-gen-connect-go"]
+    out: gen
+    opt: paths=source_relative

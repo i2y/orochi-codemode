@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package customers.v1;
+
+option go_package = "github.com/i2y/orochi-codemode/connectgo/internal/gen/customers/v1;customersv1";
+
+// CustomerService keeps the customers, and another team serves it.
+service CustomerService {
+  // GetCustomer returns a customer.
+  rpc GetCustomer(GetCustomerRequest) returns (Customer) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+// Customer is a customer of the shop.
+message Customer {
+  // The name of the customer, as in the orders.
+  string name = 1;
+  // The city where the customer lives.
+  string city = 2;
+  // The points of the customer.
+  int64 points = 3;
+}
+
+message GetCustomerRequest {
+  // The name of the customer.
+  string name = 1;
+}

@@ -1,0 +1,108 @@
+syntax = "proto3";
+
+package orders.v1;
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+
+option go_package = "github.com/i2y/orochi-codemode/connectgo/internal/gen/orders/v1;ordersv1";
+
+// OrderService keeps the orders of a shop.
+service OrderService {
+  // GetOrder returns an order.
+  rpc GetOrder(GetOrderRequest) returns (Order) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // ListOrders lists the orders of a customer, the newest first.
+  rpc ListOrders(ListOrdersRequest) returns (ListOrdersResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // CancelOrder cancels an open order.
+  rpc CancelOrder(CancelOrderRequest) returns (Order);
+  // WatchOrders streams the orders of a customer.
+  rpc WatchOrders(WatchOrdersRequest) returns (stream Order);
+  // ImportOrders takes orders from a stream.
+  rpc ImportOrders(stream Order) returns (ImportOrdersResponse);
+  // GetTotals sums the orders.
+  rpc GetTotals(GetTotalsRequest) returns (Totals) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+// Status is the status of an order.
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  // The order waits to be shipped.
+  STATUS_OPEN = 1;
+  // The order left the shop.
+  STATUS_SHIPPED = 2;
+  // The order was cancelled.
+  STATUS_CANCELLED = 3;
+}
+
+// Order is an order of a customer.
+message Order {
+  // The number of the order.
+  int64 id = 1;
+  // The name of the customer.
+  string customer = 2;
+  // The total, in yen.
+  int64 total = 3;
+  Status status = 4;
+  // When the order was placed.
+  google.protobuf.Timestamp created = 5;
+  repeated Item items = 6;
+}
+
+// Item is a line of an order.
+message Item {
+  string sku = 1;
+  int32 quantity = 2;
+}
+
+message GetOrderRequest {
+  // The number of the order.
+  int64 id = 1;
+}
+
+message ListOrdersRequest {
+  // The name of the customer.
+  string customer = 1;
+  // Only the orders in this status, when it is set.
+  Status status = 2;
+}
+
+message ListOrdersResponse {
+  repeated Order orders = 1;
+}
+
+message CancelOrderRequest {
+  // The number of the order.
+  int64 id = 1;
+  // Why the order is cancelled.
+  string reason = 2;
+}
+
+message WatchOrdersRequest {
+  // The name of the customer.
+  string customer = 1;
+}
+
+message ImportOrdersResponse {
+  int32 count = 1;
+}
+
+message GetTotalsRequest {}
+
+// Totals are sums of the orders.
+message Totals {
+  // The total of each customer.
+  map<string, int64> by_customer = 1;
+  // The biggest total, if there are orders.
+  google.protobuf.Int64Value biggest = 2;
+  // The numbers of the orders.
+  repeated int64 ids = 3;
+  uint64 count = 4;
+  // The totals of the orders, in order.
+  repeated sint64 totals = 5;
+}
