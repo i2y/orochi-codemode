@@ -164,7 +164,9 @@ Give the programs the standard library with `ExecOptions.Stdlib`, such as `stdli
 Each module has tests that need no API key: they call the tools the way the framework does, most with a scripted model.
 
 ```sh
-for m in . */; do (cd "$m" && go test ./...); done
+for mod in $(find . -name go.mod -not -path './.git/*' | sort); do
+  (cd "$(dirname "$mod")" && go test ./...) || break
+done
 ```
 
 ## License

@@ -1,0 +1,5 @@
+/* Plain text, such as the description of the tool that the model reads,
+   wraps at the width of the page instead of scrolling. */
+.md-typeset .language-text pre > code {
+  white-space: pre-wrap;
+}

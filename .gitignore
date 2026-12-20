@@ -1,0 +1,3 @@
+# The documentation site that Zensical builds, and its cache.
+/site/
+/.cache/
