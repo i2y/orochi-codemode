@@ -4,7 +4,7 @@ Code Mode for Go agents, with [orochi](https://github.com/i2y/orochi), a Python 
 
 An agent framework gives a model tools, and the model calls them one at a time: each call is a round trip, and each result goes into the context of the model. In Code Mode, the model writes one Python program that calls the tools as functions. orochi runs the program in your process, under its sandbox, and only what the program returns goes back to the model.
 
-This repository fits Code Mode to each framework of orochi's [guide to agent frameworks](https://i2y.github.io/orochi/guide/frameworks/), and to Charm's Fantasy, in two ways:
+This repository fits Code Mode to each framework of orochi's [guide to agent frameworks](https://i2y.github.io/orochi/guide/frameworks/), and to Charm's Fantasy, in two ways, and gives it to [connect-go](https://github.com/connectrpc/connect-go) services, as an MCP server: see [Server side](#server-side-connect-services).
 
 - `NewTool` makes a tool of the framework from an `orochi.Executor`. The program calls the Go functions of the Executor's `ExecOptions.Tools`.
 - `CodeMode` makes the tool from the tools that the agent already has. The program calls them in place of the model.
@@ -150,6 +150,36 @@ A program cannot stop to wait for a person, or for a long task. `CodeMode` refus
 - a tool that only the caller of the agent runs.
 
 A tool that acts on the agent, such as by a transfer to another agent, does so once the program has ended. Give such tools to the agent itself. A tool of Fantasy that ends the turn (`StopTurn`) also ends it once the program has ended, and the program can call no more tools after it.
+
+## Server side: Connect services
+
+The module `github.com/i2y/orochi-codemode/connectgo` gives Code Mode to an API that you serve, for any agent that speaks MCP. A connect-go v2 server gets an MCP server with two tools: `search` runs a program that reads the API, and `execute` a program that calls its RPCs, which run in your process, through the interceptors of the server.
+
+```go
+server := connect.NewServer(auth)
+ordersv1connect.RegisterOrderServiceHandler(server, shop)
+
+mux := http.NewServeMux()
+connecthttp.Mount(mux, server) // Connect, gRPC and gRPC-Web, as before
+mcpHandler, err := connectgo.NewHandler(connectgo.Config{
+	ExecOptions: orochi.ExecOptions{Stdlib: stdlib.FS},
+}, connectgo.Server(server))
+if err != nil {
+	log.Fatal(err)
+}
+mux.Handle("/mcp", mcpHandler) // Code Mode
+```
+
+The API can take in services that others serve. `connectgo.Remote` adds the RPCs of other Connect, gRPC or gRPC-Web services, from their descriptors alone, and `connectgo.MCPTools` the tools of other MCP servers, as functions of the programs. One program of `execute` calls them all:
+
+```python
+import api
+orders = api.call("/orders.v1.OrderService/ListOrders", customer="ann")["orders"]
+c = api.call("/customers.v1.CustomerService/GetCustomer", name="ann")
+{"city": c["city"], "spent": sum(o["total"] for o in orders)}
+```
+
+The calls to your server carry the `Authorization` header of the MCP request, so that its interceptors check the caller; the calls to the services of others carry the credentials of their own clients.
 
 ## The sandbox and the limits
 

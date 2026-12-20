@@ -13,6 +13,8 @@ Each framework has a Go module of its own, so that a program gets only the frame
 | [Anthropic SDK](../frameworks/anthropic.md) | `github.com/i2y/orochi-codemode/anthropicsdk` |
 | [OpenAI SDK](../frameworks/openai.md) | `github.com/i2y/orochi-codemode/openaisdk` |
 
+The module for [Connect services](../server/connect.md), which gives Code Mode to an API that you serve, as an MCP server, is `github.com/i2y/orochi-codemode/connectgo`.
+
 Add the module of your framework, and orochi, whose `ExecOptions` configure the programs:
 
 ```console

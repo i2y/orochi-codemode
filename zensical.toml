@@ -38,6 +38,9 @@ nav = [
     { "Anthropic SDK" = "frameworks/anthropic.md" },
     { "OpenAI SDK" = "frameworks/openai.md" },
   ] },
+  { "Server side" = [
+    { "Connect services" = "server/connect.md" },
+  ] },
   { "Reference" = [
     { "Go API" = "reference/api.md" },
   ] },

@@ -2,7 +2,7 @@
 
 ## The layout
 
-The repository has nine Go modules: the root module, `github.com/i2y/orochi-codemode`, with what the frameworks share, and a module for each framework beside it.
+The repository has ten Go modules: the root module, `github.com/i2y/orochi-codemode`, with what the frameworks share, a module for each framework beside it, and `connectgo`, which gives Code Mode to Connect services.
 
 | Directory | Module | Framework |
 |---|---|---|
@@ -15,6 +15,7 @@ The repository has nine Go modules: the root module, `github.com/i2y/orochi-code
 | `charmfantasy` | `…/charmfantasy` | Fantasy |
 | `anthropicsdk` | `…/anthropicsdk` | Anthropic SDK |
 | `openaisdk` | `…/openaisdk` | OpenAI SDK |
+| `connectgo` | `…/connectgo` | (Connect services, server side) |
 
 The module of each framework finds the root module by a `replace` directive, `replace github.com/i2y/orochi-codemode => ../`, in its `go.mod`. There is no `go.work`. If a `go.work` in a directory above the repository is in the way, set `GOWORK=off`.
 
@@ -29,6 +30,12 @@ $ for mod in $(find . -name go.mod -not -path './.git/*' | sort); do
 ```
 
 The CI, in `.github/workflows/test.yml`, runs `gofmt` and this loop, on Linux and on macOS.
+
+The tests of `connectgo` serve the services of `connectgo/internal/proto`. Their generated code and their descriptor image are in the repository. After a change to a `.proto`, write them again with [buf](https://buf.build), which runs the generators of the versions in `connectgo/go.mod`:
+
+```console
+$ cd connectgo/internal && buf generate && buf build -o ../testdata/api.binpb
+```
 
 ## The documentation
 

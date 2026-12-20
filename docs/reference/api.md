@@ -219,6 +219,45 @@ func (t *CodeTool) Run(ctx context.Context, call responses.ResponseFunctionToolC
 
 [OpenAI SDK](../frameworks/openai.md)
 
+## Package connectgo
+
+```go
+import "github.com/i2y/orochi-codemode/connectgo"
+
+func NewHandler(cfg Config, sources ...Source) (http.Handler, error)
+func NewServer(cfg Config, sources ...Source) (*mcp.Server, error)
+
+func Server(server *connect.Server) Source
+func Remote(client *connect.Client, files *protoregistry.Files, services ...protoreflect.FullName) (Source, error)
+func MCPTools(ctx context.Context, session *mcp.ClientSession, prefix string) ([]orochi.Tool, error)
+func FilesFromSet(set []byte) (*protoregistry.Files, error)
+func FromProgram(ctx context.Context) bool
+
+type Config struct {
+	ExecOptions    orochi.ExecOptions   // of the Python sessions; its Tools are functions of the API
+	Files          *protoregistry.Files // descriptors with comments
+	MaxMessages    int                  // of a stream without a limit; 0 is DefaultMaxMessages
+	Implementation *mcp.Implementation  // nil is "connect-codemode"
+	SessionTimeout time.Duration        // 0 is DefaultSessionTimeout; less than 0 is none
+}
+
+type Source struct {
+	Client *connect.Client
+	Specs  []connect.Spec
+	Header []string // of the MCP request, that each call carries
+}
+
+const (
+	SearchTool            = "search"
+	ExecuteTool           = "execute"
+	DefaultModule         = "api"
+	DefaultMaxMessages    = 1000
+	DefaultSessionTimeout = 30 * time.Minute
+)
+```
+
+[Connect services](../server/connect.md)
+
 ## orochi
 
 The `ExecOptions`, `Limits`, `Tool` and `Result` of the programs are orochi's. Its [Go API reference](https://i2y.github.io/orochi/go-api/) has every field.

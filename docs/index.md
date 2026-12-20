@@ -100,6 +100,12 @@ hide:
 
 </div>
 
+## For your API too
+
+The module `connectgo` gives Code Mode to a [connect-go](https://github.com/connectrpc/connect-go) API that you serve, for any agent that speaks MCP. An MCP server with two tools, `search` and `execute`, runs the programs that read and call its RPCs, with the RPCs of services that others serve and the tools of other MCP servers.
+
+[:lucide-arrow-right: Connect services](server/connect.md)
+
 ## Is it for you?
 
 **A good fit:**
@@ -107,6 +113,7 @@ hide:
 - An agent whose answers take several tool calls: look up, filter, join, count.
 - Tools that return much more data than the answer needs.
 - An agent in Go, in one of the frameworks above or on the Anthropic or OpenAI SDK.
+- An API in connect-go v2 that agents should use, through MCP.
 
 **Not a fit:**
 
