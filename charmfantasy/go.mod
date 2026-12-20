@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	charm.land/fantasy v0.48.6
-	github.com/i2y/orochi v0.10.2
+	github.com/i2y/orochi v0.10.3
 	github.com/i2y/orochi-codemode v0.0.0
 )
 

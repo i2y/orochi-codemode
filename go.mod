@@ -2,7 +2,7 @@ module github.com/i2y/orochi-codemode
 
 go 1.27
 
-require github.com/i2y/orochi v0.10.2
+require github.com/i2y/orochi v0.10.3
 
 require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
