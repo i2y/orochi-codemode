@@ -229,6 +229,8 @@ func NewServer(cfg Config, sources ...Source) (*mcp.Server, error)
 
 func Server(server *connect.Server) Source
 func Remote(client *connect.Client, files *protoregistry.Files, services ...protoreflect.FullName) (Source, error)
+func OpenAPI(ctx context.Context, apis ...API) (Source, error)
+func ReadCatalog(data []byte) ([]API, error) // the schema_sources of mcpizer
 func MCPTools(ctx context.Context, session *mcp.ClientSession, prefix string) ([]orochi.Tool, error)
 func FilesFromSet(set []byte) (*protoregistry.Files, error)
 func FromProgram(ctx context.Context) bool
@@ -245,6 +247,16 @@ type Source struct {
 	Client *connect.Client
 	Specs  []connect.Spec
 	Header []string // of the MCP request, that each call carries
+	// and, from OpenAPI, the operations of REST APIs
+}
+
+type API struct {
+	Name     string       // begins the names of the operations; "" is the title in snake case
+	Location string       // a URL, a file, or github://owner/repo/path[@ref]
+	Document []byte       // the document, when it is not read from Location
+	Server   string       // the base URL of the calls; "" is the first server of the document
+	Header   http.Header  // on each call, and on the requests for the document to the origin of Server
+	Client   *http.Client // nil is http.DefaultClient
 }
 
 const (

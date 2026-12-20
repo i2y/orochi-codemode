@@ -102,7 +102,7 @@ hide:
 
 ## For your API too
 
-The module `connectgo` gives Code Mode to a [connect-go](https://github.com/connectrpc/connect-go) API that you serve, for any agent that speaks MCP. An MCP server with two tools, `search` and `execute`, runs the programs that read and call its RPCs, with the RPCs of services that others serve and the tools of other MCP servers.
+The module `connectgo` gives Code Mode to a [connect-go](https://github.com/connectrpc/connect-go) API that you serve, for any agent that speaks MCP. An MCP server with two tools, `search` and `execute`, runs the programs that read and call its RPCs, with the RPCs of services that others serve, the operations of REST APIs from their OpenAPI documents, and the tools of other MCP servers.
 
 [:lucide-arrow-right: Connect services](server/connect.md)
 

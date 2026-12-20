@@ -170,7 +170,7 @@ if err != nil {
 mux.Handle("/mcp", mcpHandler) // Code Mode
 ```
 
-The API can take in services that others serve. `connectgo.Remote` adds the RPCs of other Connect, gRPC or gRPC-Web services, from their descriptors alone, and `connectgo.MCPTools` the tools of other MCP servers, as functions of the programs. One program of `execute` calls them all:
+The API can take in services that others serve. `connectgo.Remote` adds the RPCs of other Connect, gRPC or gRPC-Web services, from their descriptors alone; `connectgo.OpenAPI` the operations of REST APIs, from their OpenAPI documents or a catalog that lists them, in the form of [mcpizer](https://github.com/i2y/mcpizer)'s; and `connectgo.MCPTools` the tools of other MCP servers, as functions of the programs. One program of `execute` calls them all:
 
 ```python
 import api
@@ -179,7 +179,7 @@ c = api.call("/customers.v1.CustomerService/GetCustomer", name="ann")
 {"city": c["city"], "spent": sum(o["total"] for o in orders)}
 ```
 
-The calls to your server carry the `Authorization` header of the MCP request, so that its interceptors check the caller; the calls to the services of others carry the credentials of their own clients.
+The calls to your server carry the `Authorization` header of the MCP request, so that its interceptors check the caller; the calls to the services of others carry the credentials of their own clients, and those to REST APIs the headers that the catalog gives them.
 
 ## The sandbox and the limits
 

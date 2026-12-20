@@ -181,7 +181,8 @@ The interceptors check each call, but not the MCP endpoint itself, where a clien
 Code Mode is worth more when one program can call every API that the answer needs, not only those of your server. Besides the RPCs of `connectgo.Server`, an MCP server can have:
 
 - the RPCs of services that others serve, by Connect, gRPC or gRPC-Web, with `connectgo.Remote`;
-- Go functions, with `ExecOptions.Tools`, such as for a REST API;
+- the operations of REST APIs, from their OpenAPI documents, or from a catalog that lists them, with `connectgo.OpenAPI`;
+- Go functions, with `ExecOptions.Tools`;
 - the tools of other MCP servers, with `connectgo.MCPTools`.
 
 `search` finds them all, and one program of `execute` can call them all.
@@ -218,6 +219,162 @@ mcpHandler, err := connectgo.NewHandler(connectgo.Config{
 ```
 
 `connecthttp.WithGRPC()` and `connecthttp.WithGRPCWeb()` make the transport speak gRPC or gRPC-Web. Two sources cannot have the same procedure.
+
+### REST APIs from OpenAPI
+
+`connectgo.OpenAPI` makes a source of the operations of REST APIs, from their OpenAPI documents: OpenAPI 3.0, 3.1 or 3.2, or Swagger 2.0, in JSON or YAML. It reads the documents when it is called, with the documents that they refer to, and the programs call the operations over HTTP.
+
+A catalog lists the documents. `connectgo.ReadCatalog` reads one, in YAML or JSON, in the form of the `schema_sources` of [mcpizer](https://github.com/i2y/mcpizer), which makes an MCP tool of each operation:
+
+```yaml
+schema_sources:
+  - https://petstore3.swagger.io/api/v3/openapi.json
+  - url: github://acme/specs/billing.yaml@v2
+    name: billing
+    server: https://billing.acme.example/v2
+    headers:
+      Authorization: Bearer ${BILLING_TOKEN}
+  - url: https://helpdesk.acme.example
+    server: https://helpdesk.acme.example/v1
+    headers:
+      Authorization: Bearer ${HELPDESK_TOKEN}
+```
+
+```go
+catalog, err := os.ReadFile("apis.yaml")
+if err != nil {
+	log.Fatal(err)
+}
+apis, err := connectgo.ReadCatalog(catalog)
+if err != nil {
+	log.Fatal(err)
+}
+rest, err := connectgo.OpenAPI(ctx, apis...)
+if err != nil {
+	log.Fatal(err)
+}
+mcpHandler, err := connectgo.NewHandler(connectgo.Config{
+	ExecOptions: orochi.ExecOptions{Stdlib: stdlib.FS},
+}, connectgo.Server(server), rest)
+```
+
+An entry is the location of a document, or a mapping with these keys:
+
+| Key | What it is | When it is not set |
+| --- | --- | --- |
+| `url` | An http or https URL, a file, or `github://owner/repo/path[@ref]`, a file of a public repository on GitHub. | An error |
+| `name` | The first part of the names of the operations, such as `billing` in `billing.listInvoices`: letters, digits and `_`. | The title of the document, in snake case |
+| `server` | The base URL of the calls. | The first server of the document, with the defaults of its variables, resolved against the URL of the document |
+| `headers` | Headers that each call carries, such as a credential of the API. | None |
+
+`${NAME}` in a value is the environment variable `NAME`, so that the catalog holds no secret; one that is not set is an error. A URL that is not a document, such as `https://helpdesk.acme.example`, is looked at for one at the paths where frameworks serve theirs: `/openapi.json`, `/v3/api-docs`, `/swagger.json` and others. An entry of a gRPC service, which mcpizer takes too, is an error: give those with `connectgo.Remote`.
+
+Without a catalog, `connectgo.API` gives a document the same way, and its `Document` field takes the document itself, such as one that the binary embeds:
+
+```go
+helpdesk, err := connectgo.OpenAPI(ctx, connectgo.API{
+	Name:     "helpdesk",
+	Location: "https://helpdesk.example.com",
+	Header:   http.Header{"Authorization": {"Bearer " + os.Getenv("HELPDESK_TOKEN")}},
+})
+if err != nil {
+	log.Fatal(err)
+}
+```
+
+The description of `search` lists the operations beside the RPCs, by their names. The name of an operation is its API and its `operationId`; an operation with no `operationId`, or whose `operationId` another operation of its API has, is named by its method and path. Above 40 RPCs and operations, the description lists only the services and the APIs. Beside the orders of the shop:
+
+```text
+The API has 1 service with 5 RPCs, and 1 REST API with 7 operations.
+
+orders.v1.OrderService: OrderService keeps the orders of a shop.
+- /orders.v1.OrderService/GetOrder: GetOrder returns an order.
+- /orders.v1.OrderService/ListOrders: ListOrders lists the orders of a customer, the newest first.
+- /orders.v1.OrderService/CancelOrder: CancelOrder cancels an open order.
+- /orders.v1.OrderService/WatchOrders: WatchOrders streams the orders of a customer.
+- /orders.v1.OrderService/GetTotals: GetTotals sums the orders.
+
+helpdesk: Help Desk, REST at https://helpdesk.example.com/v1
+- helpdesk.health (GET /health)
+- helpdesk.taggedTickets (GET /tags/{tag}): The numbers of the tickets with a tag
+- helpdesk.listTickets (GET /tickets): List the tickets
+- helpdesk.openTicket (POST /tickets): Open a ticket
+- helpdesk.getTicket (GET /tickets/{id}): Get a ticket
+- helpdesk.closeTicket (DELETE /tickets/{id}): Close a ticket
+- helpdesk.POST /tickets/{id}/notes: Add a note to a ticket
+```
+
+`api.describe` writes an operation as it writes an RPC: its parameters and its body are the fields of its request, and the schemas of the document are `TypedDict`s and `Literal`s. A type whose name another type of the API has, such as the `Status` of `orders.v1`, gets the name of its API in front:
+
+```python
+# List the tickets
+#
+# Returns the tickets, newest first.
+# GET https://helpdesk.example.com/v1/tickets, no side effects.
+api.call("helpdesk.listTickets", ListTicketsRequest) -> list[Ticket]
+
+class ListTicketsRequest(TypedDict):
+    status: NotRequired[helpdesk_Status]  # in the query
+    tag: NotRequired[list[str]]  # in the query. Tickets with every tag.
+    limit: NotRequired[int]  # in the query; default 20
+
+# A ticket of the help desk.
+class Ticket(TypedDict):  # helpdesk.Ticket
+    id: int
+    title: str
+    status: helpdesk_Status
+    assignee: NotRequired[str | None]  # Who works on it.
+    customer: NotRequired[TicketCustomer]
+    opened: NotRequired[str]  # an RFC 3339 time, such as 2026-01-02T15:04:05Z. When it was opened.
+    tags: NotRequired[list[str]]
+
+# Whether a ticket is open.
+helpdesk_Status = Literal["open", "closed"]  # helpdesk.Status
+
+# Who asked.
+class TicketCustomer(TypedDict):
+    name: str
+    email: NotRequired[str]
+```
+
+`api.describe("helpdesk")` lists the operations of the API, each with its signature, and `api.spec()` has the APIs under `"apis"` and their types under `"schemas"`. One program of `execute` calls the help desk and the shop:
+
+```python
+import api
+out = []
+for t in api.call("helpdesk.listTickets", status="open"):
+    orders = api.call("/orders.v1.OrderService/ListOrders", customer=t["customer"]["name"])["orders"]
+    out.append((t["id"], t["customer"]["name"], len(orders)))
+out
+```
+
+```json
+{"stop":"finished","stdout":"","stderr":"","value":"[(1, 'ann', 2), (2, 'bob', 1)]",
+ "duration_ns":2767833,"steps":0,"tool_calls":3,"result_size":517,"process_memory":38507496}
+```
+
+A call of an operation takes its fields as an RPC does, in a dict or as keywords:
+
+- The parameters in the path, the query, the headers and the cookies are fields by their names, and the body is the field `body`. A name that is not a Python identifier, such as the header `X-Request-ID`, is a key of the dict. A parameter whose name two places have gets its place after it, such as `id_path` and `id_query`.
+- The values go as the document says: the styles of the parameters, such as `form` lists in the query or `deepObject`, and a body in JSON, as a form (`application/x-www-form-urlencoded`) or as text.
+- The response is its JSON. A response that is not JSON is a str, in base64 when it is not UTF-8, and an empty one is `None`. A response larger than `Limits.MaxResultSize`, 64 MiB by default, is an error.
+- A status other than 2xx raises `api.ToolError`, whose message is the status and the body, the first 4 KiB of it:
+
+```json
+{"stop":"exception","stdout":"","stderr":"","exception":{"type":"api.ToolError",
+ "message":"HTTP 404 Not Found: {\"message\":\"no ticket 7\"}", ...}, ...}
+```
+
+The calls carry the headers of their API, and no header of the MCP request, whose credentials are for your server. To forward some, for an API that takes the credentials of your server, name them in the `Header` of the source, such as `rest.Header = []string{"Authorization"}`. The requests for a document carry the headers of its API only when they go to the origin of its `server`, so that a token does not go to GitHub, or to another host where a document is. A redirect to another origin carries none of these headers, for a call or for a document. A document from the network can refer to the documents of its own origin, but not to files or to other hosts, and the requests for them follow no redirect out of its origin, so that a document cannot have your server read a host of its choice, such as one of your private network.
+
+The programs cannot call an operation whose body is neither JSON, a form nor text, such as `multipart/form-data`, and `describe` of its API says so at the end:
+
+```python
+# The programs cannot call these operations:
+# - POST /upload: its body is multipart/form-data, which the programs cannot send
+```
+
+connectgo does not read the security schemes of a document, and does no OAuth flow: give the credentials in the headers of the API.
 
 ### Go functions and other MCP servers
 
@@ -276,6 +433,8 @@ A Python session takes some megabytes, so let only the clients that should use t
 ## What the programs cannot call
 
 The programs see the unary and server-streaming RPCs whose `Schema` is a Protobuf method, as generated code registers them. They do not see client-streaming and bidirectional RPCs, which a program could not hold open. Take the `Specs` of a source away to hide more RPCs.
+
+Of a REST API, they do not see an operation whose body they cannot send, which `describe` of the API names (see [REST APIs from OpenAPI](#rest-apis-from-openapi)).
 
 ## The sandbox and the limits
 
