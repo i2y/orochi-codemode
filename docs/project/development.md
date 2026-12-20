@@ -54,3 +54,9 @@ A module of a framework needs a tagged root module, as `go get` does not follow 
 
 1. Tag the root module, such as `v0.1.0`.
 2. In each module of a framework, require that version of the root module and drop the `replace` directive. Commit, and tag each module with its directory, such as `eino/v0.1.0`.
+
+Since v0.1.0, the modules of the frameworks require the tagged root module, and their tests use it. To try a change of the root module in them before it is released, make a workspace of the modules, which git ignores:
+
+```console
+$ go work init . ./adk ./agentframework ./anthropicsdk ./charmfantasy ./connectgo ./eino ./genkitgo ./langchaingo ./openaisdk
+```

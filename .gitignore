@@ -1,3 +1,7 @@
 # The documentation site that Zensical builds, and its cache.
 /site/
 /.cache/
+
+# A workspace of the modules, for a change of the root module before its release.
+/go.work
+/go.work.sum
