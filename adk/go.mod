@@ -3,7 +3,7 @@ module github.com/i2y/orochi-codemode/adk
 go 1.27
 
 require (
-	github.com/i2y/orochi v0.9.0
+	github.com/i2y/orochi v0.10.2
 	github.com/i2y/orochi-codemode v0.0.0
 	google.golang.org/adk/v2 v2.10.0
 	google.golang.org/genai v1.77.0

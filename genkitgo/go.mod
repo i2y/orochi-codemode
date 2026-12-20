@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/firebase/genkit/go v1.15.0
-	github.com/i2y/orochi v0.9.0
+	github.com/i2y/orochi v0.10.2
 	github.com/i2y/orochi-codemode v0.0.0
 )
 
