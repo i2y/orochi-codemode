@@ -1,0 +1,32 @@
+{
+  "swagger": "2.0",
+  "info": {"title": "Billing", "version": "1"},
+  "basePath": "/api",
+  "paths": {
+    "/invoices/{customer}": {
+      "get": {
+        "operationId": "listInvoices",
+        "summary": "List the invoices of a customer",
+        "produces": ["application/json"],
+        "parameters": [
+          {"name": "customer", "in": "path", "required": true, "type": "string"},
+          {"name": "paid", "in": "query", "type": "boolean", "description": "Only the paid ones, or only the others."}
+        ],
+        "responses": {
+          "200": {"description": "The invoices.", "schema": {"type": "array", "items": {"$ref": "#/definitions/Invoice"}}}
+        }
+      }
+    }
+  },
+  "definitions": {
+    "Invoice": {
+      "type": "object",
+      "required": ["number", "amount"],
+      "properties": {
+        "number": {"type": "string"},
+        "amount": {"type": "integer", "description": "In cents."},
+        "paid": {"type": "boolean"}
+      }
+    }
+  }
+}

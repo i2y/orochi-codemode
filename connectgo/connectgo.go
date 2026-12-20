@@ -19,18 +19,21 @@
 //
 // The API is that of the sources. The RPCs of Server run in this process,
 // through the interceptors of the server; those of Remote are services that
-// others serve, called by Connect, gRPC or gRPC-Web. The functions of
-// ExecOptions.Tools are in the API too: Go functions, or the tools of other
-// MCP servers (see MCPTools). The programs see the unary and
-// server-streaming RPCs whose Schema is a Protobuf method, as generated code
-// registers them.
+// others serve, called by Connect, gRPC or gRPC-Web; those of OpenAPI are
+// the operations of REST APIs, from their OpenAPI documents, which a catalog
+// can list (see ReadCatalog). The functions of ExecOptions.Tools are in the
+// API too: Go functions, or the tools of other MCP servers (see MCPTools).
+// The programs see the unary and server-streaming RPCs whose Schema is a
+// Protobuf method, as generated code registers them.
 //
 // A program calls an RPC with api.call, with the request as a dict, and gets
 // the response as a dict, in the JSON form of Protobuf with the names of the
-// .proto and 64-bit integers as ints. Each call carries the headers of the
-// MCP request that its Source names: Authorization for Server, so that the
-// interceptors of the server check the caller as for any other call, and
-// none for Remote.
+// .proto and 64-bit integers as ints. It calls an operation of a REST API
+// the same way, by its name, such as "petstore.getPetById", with its
+// parameters and its body in the request, and gets the JSON of the
+// response. Each call carries the headers of the MCP request that its Source
+// names: Authorization for Server, so that the interceptors of the server
+// check the caller as for any other call, and none for Remote and OpenAPI.
 //
 // Each MCP session has two Python sessions of its own, one for search and
 // one for execute, so that the names that a program defines stay for the
@@ -117,7 +120,7 @@ func (h *handler) server(impl *mcp.Implementation) *mcp.Server {
 		impl = &mcp.Implementation{Name: "connect-codemode"}
 	}
 	s := mcp.NewServer(impl, &mcp.ServerOptions{
-		Instructions: "Find the RPCs of the API and their fields with " + SearchTool + ", then call them with " + ExecuteTool + ", in a program that does the work and returns only the answer.",
+		Instructions: "Find the " + h.kinds + " of the API and their fields with " + SearchTool + ", then call them with " + ExecuteTool + ", in a program that does the work and returns only the answer.",
 	})
 	closed := false
 	s.AddTool(&mcp.Tool{
@@ -164,6 +167,7 @@ type handler struct {
 	closedWorld        bool // execute reaches only the RPCs of this process
 	searchDescription  string
 	executeDescription string
+	kinds              string // what the programs call, such as "RPCs and operations"
 
 	mu       sync.Mutex
 	sessions map[*mcp.ServerSession]*pair
@@ -182,8 +186,8 @@ func newHandler(cfg Config, sources []Source) (*handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &api{cat: cat, max: cmp.Or(cfg.MaxMessages, DefaultMaxMessages)}
-	h := &handler{search: cfg.ExecOptions, execute: cfg.ExecOptions, sessions: map[*mcp.ServerSession]*pair{}}
+	a := &api{cat: cat, max: cmp.Or(cfg.MaxMessages, DefaultMaxMessages), maxBody: cmp.Or(cfg.ExecOptions.Limits.MaxResultSize, orochi.DefaultMaxResultSize)}
+	h := &handler{search: cfg.ExecOptions, execute: cfg.ExecOptions, sessions: map[*mcp.ServerSession]*pair{}, kinds: cat.kinds()}
 	h.search.ToolModule, h.execute.ToolModule = module, module
 	h.search.Tools = a.readTools()
 	h.execute.Tools = slices.Concat(cfg.ExecOptions.Tools, a.readTools(), []orochi.Tool{a.callTool()})
@@ -294,26 +298,62 @@ func finished(text string) bool {
 	return json.Unmarshal([]byte(text), &res) == nil && res.Stop == orochi.StopFinished
 }
 
+// kinds returns what the programs call: RPCs, operations, both, or
+// functions.
+func (c *catalog) kinds() string {
+	switch {
+	case c.count > 0 && len(c.apis) > 0:
+		return "RPCs and operations"
+	case len(c.apis) > 0:
+		return "operations"
+	case c.count == 0:
+		return "functions"
+	}
+	return "RPCs"
+}
+
 // describeTools returns the descriptions of search and execute; that of
-// search has the services and RPCs of the API, or only its services when
-// the RPCs are many.
+// search has the services and RPCs of the API, and its REST APIs and their
+// operations, or only the services and REST APIs when the others are many.
 func describeTools(module string, cat *catalog) (search, execute string) {
 	r := strings.NewReplacer("api.", module+".", `"import api"`, `"import `+module+`"`)
-	search = r.Replace(`Runs a Python 3.14 program that reads the API of this server, and returns what it prints and the value of its last expression. The program reads the API from the module api ("import api"); it cannot call the API: call it with execute.
+	rest := len(cat.apis) > 0
+	var b strings.Builder
+	b.WriteString(`Runs a Python 3.14 program that reads the API of this server, and returns what it prints and the value of its last expression. The program reads the API from the module api ("import api"); it cannot call the API: call it with execute.
 
-- api.search("order cancel") returns the RPCs and functions whose name, description or request fields have every word, as dicts of "name" (the procedure of an RPC, or the name of a function) and "doc".
+`)
+	if rest {
+		b.WriteString(`- api.search("order cancel") returns the RPCs, operations and functions whose name, description or request fields have every word, as dicts of "name" (the procedure of an RPC, or the name of an operation or a function) and "doc".
+- print(api.describe("/package.Service/Method")) prints an RPC in Python: how to call it, and the messages and enums of its request and response as TypedDicts and Literals. describe takes the full name of a service, a message or an enum, the name of an operation, such as "petstore.getPetById", of a REST API, of a type of one, or of a function, too.
+- api.spec() returns the whole API as a dict: "services", each with its "methods", "messages" and "enums" by their full names, "apis", each with its "operations", "schemas" by their names, and "functions".
+`)
+	} else {
+		b.WriteString(`- api.search("order cancel") returns the RPCs and functions whose name, description or request fields have every word, as dicts of "name" (the procedure of an RPC, or the name of a function) and "doc".
 - print(api.describe("/package.Service/Method")) prints an RPC in Python: how to call it, and the messages and enums of its request and response as TypedDicts and Literals. describe takes the full name of a service, a message or an enum, or the name of a function, too.
 - api.spec() returns the whole API as a dict: "services", each with its "methods", "messages" and "enums" by their full names, and "functions".
-- The names that a program defines stay for the next programs of this tool.
-`) + "\n" + cat.overview()
-	execute = r.Replace(`Runs a Python 3.14 program that calls the API of this server, and returns what it prints and the value of its last expression. Only that comes back to you, so do the loops, filters, joins and sums in the program, and return the answer, not the raw data.
+`)
+	}
+	b.WriteString("- The names that a program defines stay for the next programs of this tool.\n")
+	search = r.Replace(b.String()) + "\n" + cat.overview()
+	b.Reset()
+	b.WriteString(`Runs a Python 3.14 program that calls the API of this server, and returns what it prints and the value of its last expression. Only that comes back to you, so do the loops, filters, joins and sums in the program, and return the answer, not the raw data.
 
-- Start with "import api", and call an RPC with api.call(procedure, request), such as api.call("/package.Service/Method", {"field": value}), or with the fields as keywords. It returns the response as a dict of every field; a server-streaming RPC returns a list of its responses, until the stream ends or, with limit=n, the first n. 64-bit integers are ints, enums the names of their values, timestamps strs in RFC 3339.
+`)
+	if cat.count > 0 || !rest {
+		b.WriteString(`- Start with "import api", and call an RPC with api.call(procedure, request), such as api.call("/package.Service/Method", {"field": value}), or with the fields as keywords. It returns the response as a dict of every field; a server-streaming RPC returns a list of its responses, until the stream ends or, with limit=n, the first n. 64-bit integers are ints, enums the names of their values, timestamps strs in RFC 3339.
 - A call that fails raises api.ToolError, whose message starts with the code of the error, such as "not_found: ...".
-- Find the RPCs and their fields with search first; api.search, api.describe and api.spec work here too.
+`)
+	}
+	if rest {
+		b.WriteString(`- Call an operation of a REST API with api.call(name, request) too, such as api.call("petstore.getPetById", {"petId": 1}), or with the parameters as keywords: the request has the parameters of the operation by their names, and its body as "body". It returns the JSON of the response, or its text as a str, and None when there is none.
+- A call of an operation that fails raises api.ToolError, whose message starts with the HTTP status, such as "HTTP 404 Not Found: ...", and goes on with the body of the response.
+`)
+	}
+	b.WriteString(`- Find the ` + cat.kinds() + ` and their fields with search first; api.search, api.describe and api.spec work here too.
 - The names that a program defines stay for the next programs of this tool.
 - The standard library is there; NumPy and pandas are not.
 `)
+	execute = r.Replace(b.String())
 	if len(cat.functions) > 0 {
 		execute += r.Replace(`- The API has functions too, which a program calls as api.NAME(...): search finds them, and describe gives their parameters.
 `)

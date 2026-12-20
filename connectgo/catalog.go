@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"connectrpc.com/connect/v2"
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/i2y/orochi"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
@@ -36,7 +37,8 @@ func FilesFromSet(set []byte) (*protoregistry.Files, error) {
 
 // A catalog is the API that the programs see: the unary and
 // server-streaming RPCs of the sources whose Schema is a Protobuf method,
-// the messages and enums that they reach, and the functions of execute.
+// the messages and enums that they reach, the operations of the REST APIs
+// of the sources, the types that they reach, and the functions of execute.
 type catalog struct {
 	module    string
 	files     *protoregistry.Files
@@ -51,6 +53,20 @@ type catalog struct {
 	names  map[protoreflect.FullName]string
 	byName map[string]protoreflect.FullName
 	spec   string // what api.spec returns, in JSON
+
+	apis    []*restAPI
+	opCount int
+	ops     map[string]*operation   // by name, and by the name of the API, a dot, the method and the path
+	bare    map[string][]*operation // by the method and the path
+	opText  map[*operation]string   // what search looks in, in lower case
+	forward map[*restAPI][]string   // the headers of the MCP request that the calls carry
+	// stypes has the types of the schemas that the operations reach,
+	// requests those of their requests, and snames both by their names in
+	// describe and by their qualified names; slist has them in order.
+	stypes   map[*openapi3.Schema]*schemaType
+	requests map[*operation]*schemaType
+	snames   map[string]*schemaType
+	slist    []*schemaType
 }
 
 type service struct {
@@ -84,11 +100,26 @@ func newCatalog(sources []Source, tools []orochi.Tool, files *protoregistry.File
 		types:   map[protoreflect.FullName]protoreflect.Descriptor{},
 		names:   map[protoreflect.FullName]string{},
 		byName:  map[string]protoreflect.FullName{},
+
+		ops:      map[string]*operation{},
+		bare:     map[string][]*operation{},
+		opText:   map[*operation]string{},
+		forward:  map[*restAPI][]string{},
+		stypes:   map[*openapi3.Schema]*schemaType{},
+		requests: map[*operation]*schemaType{},
+		snames:   map[string]*schemaType{},
 	}
 	byService := map[protoreflect.FullName]*service{}
 	for _, src := range sources {
-		if src.Client == nil {
+		if src.Client == nil && (len(src.Specs) > 0 || len(src.apis) == 0) {
 			return nil, errors.New("connectgo: a Source has no Client")
+		}
+		for _, r := range src.apis {
+			if slices.ContainsFunc(c.apis, func(x *restAPI) bool { return x.name == r.name }) {
+				return nil, fmt.Errorf("connectgo: two APIs are named %s", r.name)
+			}
+			c.apis = append(c.apis, r)
+			c.forward[r] = src.Header
 		}
 		for _, spec := range src.Specs {
 			md, ok := spec.Schema.(protoreflect.MethodDescriptor)
@@ -127,10 +158,11 @@ func newCatalog(sources []Source, tools []orochi.Tool, files *protoregistry.File
 		c.functions = append(c.functions, &function{name: t.Name, signature: module + "." + sig, doc: doc,
 			text: strings.ToLower(sig + "\n" + doc)})
 	}
-	if c.count == 0 && len(c.functions) == 0 {
-		return nil, errors.New("connectgo: no unary or server-streaming RPC of Protobuf, and no function, for the programs: register the handlers of a server before Server")
+	if c.count == 0 && len(c.functions) == 0 && len(c.apis) == 0 {
+		return nil, errors.New("connectgo: no unary or server-streaming RPC of Protobuf, no operation of a REST API and no function, for the programs: register the handlers of a server before Server")
 	}
 	c.name()
+	c.addAPIs()
 	for _, s := range c.services {
 		for _, m := range s.methods {
 			m.text = c.searchText(s, m)
@@ -229,12 +261,20 @@ func comment(loc protoreflect.SourceLocation) string {
 	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
-// method returns the method of a procedure, with or without its leading
-// slash, or of a full name such as package.Service.Method.
-func (c *catalog) method(name string) (*method, error) {
+// lookup returns the method of a procedure, with or without its leading
+// slash, or of a full name such as package.Service.Method, or else the
+// operation of a name, such as petstore.getPetById.
+func (c *catalog) lookup(name string) (*method, *operation, error) {
 	name = strings.TrimSpace(name)
 	if m, ok := c.methods[strings.TrimPrefix(name, "/")]; ok {
-		return m, nil
+		return m, nil, nil
+	}
+	if o := c.operation(name); o != nil {
+		return nil, o, nil
+	}
+	what := "RPC"
+	if len(c.apis) > 0 {
+		what = "RPC or operation"
 	}
 	short := name[strings.LastIndexAny(name, "/.")+1:]
 	var near []string
@@ -245,10 +285,20 @@ func (c *catalog) method(name string) (*method, error) {
 			}
 		}
 	}
-	if len(near) > 0 {
-		return nil, fmt.Errorf("no RPC %s: did you mean %s?", name, strings.Join(near, " or "))
+	for _, r := range c.apis {
+		for _, o := range r.ops {
+			if strings.EqualFold(o.name, name) || strings.EqualFold(o.id, short) || strings.EqualFold(o.id, name) {
+				near = append(near, o.name)
+			}
+		}
 	}
-	return nil, fmt.Errorf("no RPC %s: find the procedures with %s.search", name, c.module)
+	if len(near) > 0 {
+		return nil, nil, fmt.Errorf("no %s %s: did you mean %s?", what, name, strings.Join(near, " or "))
+	}
+	if len(c.apis) > 0 {
+		return nil, nil, fmt.Errorf("no RPC or operation %s: find them with %s.search", name, c.module)
+	}
+	return nil, nil, fmt.Errorf("no RPC %s: find the procedures with %s.search", name, c.module)
 }
 
 // toolDoc returns the signature of a tool in Python, and its description, as
@@ -266,15 +316,15 @@ func toolDoc(t orochi.Tool) (signature, doc string) {
 	return t.Name + "(" + strings.Join(t.Params, ", ") + ")", doc
 }
 
-// A hit is an RPC or a function that search found: the procedure of the
-// RPC, or the name of the function.
+// A hit is an RPC, an operation or a function that search found: the
+// procedure of the RPC, or the name of the operation or the function.
 type hit struct {
 	Name string `json:"name"`
 	Doc  string `json:"doc"`
 }
 
-// search returns the RPCs and functions whose text has every word of query,
-// in any case.
+// search returns the RPCs, operations and functions whose text has every
+// word of query, in any case.
 func (c *catalog) search(query string) []hit {
 	words := strings.Fields(strings.ToLower(query))
 	has := func(text string) bool {
@@ -285,6 +335,13 @@ func (c *catalog) search(query string) []hit {
 		for _, m := range s.methods {
 			if has(m.text) {
 				hits = append(hits, hit{m.spec.Procedure, m.doc})
+			}
+		}
+	}
+	for _, r := range c.apis {
+		for _, o := range r.ops {
+			if has(c.opText[o]) {
+				hits = append(hits, hit{o.name, strings.TrimSpace(o.method + " " + o.path + "\n" + o.doc)})
 			}
 		}
 	}
@@ -425,7 +482,8 @@ func (c *catalog) signature(m *method) string {
 	return fmt.Sprintf("%s.call(%q, %s) -> %s", c.module, m.spec.Procedure, c.typeName(m.desc.Input(), false), out)
 }
 
-// describe returns an RPC, a service, a message or an enum in Python.
+// describe returns an RPC, a service, a message or an enum, an operation,
+// a REST API or a type of one, or a function in Python.
 func (c *catalog) describe(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if m, ok := c.methods[strings.TrimPrefix(name, "/")]; ok {
@@ -436,12 +494,15 @@ func (c *catalog) describe(name string) (string, error) {
 		c.writeTypes(&b, m.desc.Input(), m.desc.Output())
 		return b.String(), nil
 	}
+	if o := c.operation(name); o != nil {
+		return c.describeOp(o), nil
+	}
 	for _, s := range c.services {
 		if string(s.desc.FullName()) != name && string(s.desc.Name()) != name {
 			continue
 		}
 		var b strings.Builder
-		writeComment(&b, "", string(s.desc.FullName())+cmp.Or(": "+s.doc, ""))
+		writeComment(&b, "", string(s.desc.FullName())+colon(s.doc))
 		for _, m := range s.methods {
 			b.WriteString("\n")
 			writeComment(&b, "", strings.TrimSpace(m.doc+" "+kind(m)))
@@ -449,9 +510,19 @@ func (c *catalog) describe(name string) (string, error) {
 		}
 		return b.String(), nil
 	}
+	for _, r := range c.apis {
+		if r.name == name {
+			return c.describeAPI(r), nil
+		}
+	}
 	if full, ok := c.byName[name]; ok {
 		var b strings.Builder
 		c.writeTypes(&b, c.types[full])
+		return strings.TrimPrefix(b.String(), "\n"), nil
+	}
+	if t, ok := c.snames[name]; ok {
+		var b strings.Builder
+		c.writeSchemaTypes(&b, []*schemaType{t})
 		return strings.TrimPrefix(b.String(), "\n"), nil
 	}
 	for _, f := range c.functions {
@@ -461,6 +532,9 @@ func (c *catalog) describe(name string) (string, error) {
 			b.WriteString(f.signature + "\n")
 			return b.String(), nil
 		}
+	}
+	if len(c.apis) > 0 {
+		return "", fmt.Errorf("no RPC, service, message, enum, operation, REST API, type or function %s: find them with %s.search", name, c.module)
 	}
 	return "", fmt.Errorf("no RPC, service, message, enum or function %s: find them with %s.search", name, c.module)
 }
@@ -562,23 +636,49 @@ func firstLine(text string) string {
 const overviewMax = 40
 
 // overview returns the services of the API, with their RPCs when they are
-// few, and the functions, for the description of search.
+// few, the REST APIs, with their operations when they are few, and the
+// functions, for the description of search.
 func (c *catalog) overview() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "The API has %s with %s", plural(len(c.services), "service"), plural(c.count, "RPC"))
-	if len(c.functions) > 0 {
-		fmt.Fprintf(&b, ", and %s", plural(len(c.functions), "function"))
+	var has []string
+	if len(c.services) > 0 || len(c.apis) == 0 {
+		has = append(has, plural(len(c.services), "service")+" with "+plural(c.count, "RPC"))
 	}
-	b.WriteString(".\n")
+	if len(c.apis) > 0 {
+		has = append(has, plural(len(c.apis), "REST API")+" with "+plural(c.opCount, "operation"))
+	}
+	if len(c.functions) > 0 {
+		has = append(has, plural(len(c.functions), "function"))
+	}
+	if n := len(has); n > 1 {
+		has[n-1] = "and " + has[n-1]
+	}
+	fmt.Fprintf(&b, "The API has %s.\n", strings.Join(has, ", "))
+	many := c.count+c.opCount > overviewMax
 	for _, s := range c.services {
-		line := string(s.desc.FullName()) + cmp.Or(": "+firstLine(s.doc), "")
-		if c.count > overviewMax {
+		line := string(s.desc.FullName()) + colon(firstLine(s.doc))
+		if many {
 			fmt.Fprintf(&b, "- %s (%s)\n", line, plural(len(s.methods), "RPC"))
 			continue
 		}
 		b.WriteString("\n" + line + "\n")
 		for _, m := range s.methods {
-			b.WriteString("- " + m.spec.Procedure + cmp.Or(": "+firstLine(m.doc), "") + "\n")
+			b.WriteString("- " + m.spec.Procedure + colon(firstLine(m.doc)) + "\n")
+		}
+	}
+	for _, r := range c.apis {
+		line := r.name + colon(r.title) + ", REST at " + r.server
+		if many {
+			fmt.Fprintf(&b, "- %s (%s)\n", line, plural(len(r.ops), "operation"))
+			continue
+		}
+		b.WriteString("\n" + line + "\n")
+		for _, o := range r.ops {
+			head := o.name
+			if o.id != o.method+" "+o.path {
+				head += " (" + o.method + " " + o.path + ")"
+			}
+			b.WriteString("- " + head + colon(firstLine(o.doc)) + "\n")
 		}
 	}
 	if len(c.functions) == 0 {
@@ -586,11 +686,11 @@ func (c *catalog) overview() string {
 	}
 	b.WriteString("\nFunctions:\n")
 	for _, f := range c.functions {
-		if c.count+len(c.functions) > overviewMax {
+		if c.count+c.opCount+len(c.functions) > overviewMax {
 			b.WriteString("- " + f.name + "\n")
 			continue
 		}
-		b.WriteString("- " + f.signature + cmp.Or(": "+firstLine(f.doc), "") + "\n")
+		b.WriteString("- " + f.signature + colon(firstLine(f.doc)) + "\n")
 	}
 	return b.String()
 }
@@ -608,6 +708,8 @@ type (
 		Services  []serviceJSON          `json:"services"`
 		Messages  map[string]messageJSON `json:"messages"`
 		Enums     map[string]enumJSON    `json:"enums"`
+		APIs      []apiJSON              `json:"apis"`
+		Schemas   map[string]schemaJSON  `json:"schemas"`
 		Functions []functionJSON         `json:"functions"`
 	}
 	functionJSON struct {
@@ -651,6 +753,7 @@ type (
 
 func (c *catalog) specJSON() specJSON {
 	out := specJSON{Services: []serviceJSON{}, Messages: map[string]messageJSON{}, Enums: map[string]enumJSON{}, Functions: []functionJSON{}}
+	out.APIs, out.Schemas = c.specREST()
 	for _, f := range c.functions {
 		out.Functions = append(out.Functions, functionJSON{f.name, f.signature, f.doc})
 	}
@@ -698,4 +801,12 @@ func (c *catalog) specJSON() specJSON {
 		}
 	}
 	return out
+}
+
+// colon returns ": " and text, or nothing when text is empty.
+func colon(text string) string {
+	if text == "" {
+		return ""
+	}
+	return ": " + text
 }

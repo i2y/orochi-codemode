@@ -21,8 +21,9 @@ import (
 )
 
 // A Source is RPCs that the programs of execute can call, and the client that
-// calls them. One MCP server can have the RPCs of several sources: those of
-// this server, and those of services that others serve.
+// calls them, or the operations of REST APIs, which OpenAPI returns. One MCP
+// server can have those of several sources: the RPCs of this server, those
+// of services that others serve, and REST APIs.
 type Source struct {
 	// Client calls the RPCs, through its transport and its interceptors.
 	Client *connect.Client
@@ -33,7 +34,8 @@ type Source struct {
 	// Header names the headers of the MCP request that each call carries.
 	Header []string
 
-	local bool // the RPCs run in this process
+	local bool       // the RPCs run in this process
+	apis  []*restAPI // of OpenAPI
 }
 
 // Server returns the Source of the RPCs of server, which run in this process,

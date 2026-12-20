@@ -1,0 +1,15 @@
+openapi: 3.1.0
+info:
+  title: Parts
+  version: 1.0.0
+paths: {}
+components:
+  schemas:
+    Tagged:
+      type: object
+      properties:
+        tags:
+          type: array
+          description: The tags of the ticket.
+          items:
+            type: string

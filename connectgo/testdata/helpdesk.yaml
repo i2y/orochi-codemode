@@ -1,0 +1,207 @@
+openapi: 3.1.0
+info:
+  title: Help Desk
+  version: 1.2.0
+  description: The tickets of the help desk.
+servers:
+  - url: /v1
+paths:
+  /tickets:
+    get:
+      operationId: listTickets
+      summary: List the tickets
+      description: Returns the tickets, newest first.
+      tags: [tickets]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/Status'
+        - name: tag
+          in: query
+          description: Tickets with every tag.
+          schema:
+            type: array
+            items:
+              type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: The tickets.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Ticket'
+    post:
+      operationId: openTicket
+      summary: Open a ticket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewTicket'
+      responses:
+        '201':
+          description: The ticket.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+  /tickets/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The number of the ticket.
+        schema:
+          type: integer
+          format: int64
+    get:
+      operationId: getTicket
+      summary: Get a ticket
+      parameters:
+        - name: X-Request-ID
+          in: header
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The ticket.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '404':
+          description: No such ticket.
+    delete:
+      operationId: closeTicket
+      summary: Close a ticket
+      responses:
+        '204':
+          description: Closed.
+  /tickets/{id}/notes:
+    post:
+      summary: Add a note to a ticket
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  description: What the note says.
+      responses:
+        '200':
+          description: The receipt.
+          content:
+            text/plain:
+              schema:
+                type: string
+  /tags/{tag}:
+    get:
+      operationId: taggedTickets
+      summary: The numbers of the tickets with a tag
+      deprecated: true
+      parameters:
+        - name: tag
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The numbers.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: integer
+  /health:
+    get:
+      operationId: health
+      responses:
+        '200':
+          description: ok
+          content:
+            text/plain:
+              schema:
+                type: string
+  /upload:
+    post:
+      operationId: upload
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '204':
+          description: Uploaded.
+components:
+  schemas:
+    Status:
+      type: string
+      enum: [open, closed]
+      description: Whether a ticket is open.
+    Ticket:
+      type: object
+      description: A ticket of the help desk.
+      required: [id, title, status]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        status:
+          $ref: '#/components/schemas/Status'
+        opened:
+          type: string
+          format: date-time
+          description: When it was opened.
+        assignee:
+          type: [string, 'null']
+          description: Who works on it.
+        tags:
+          type: array
+          items:
+            type: string
+        customer:
+          type: object
+          description: Who asked.
+          required: [name]
+          properties:
+            name:
+              type: string
+            email:
+              type: string
+    NewTicket:
+      allOf:
+        - type: object
+          required: [title]
+          properties:
+            title:
+              type: string
+              description: What it is about.
+        - $ref: 'parts.yaml#/components/schemas/Tagged'

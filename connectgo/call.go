@@ -28,8 +28,9 @@ const DefaultMaxMessages = 1000
 
 // api gives the programs the API, as the functions of a module.
 type api struct {
-	cat *catalog
-	max int // messages of a stream
+	cat     *catalog
+	max     int   // messages of a stream
+	maxBody int64 // bytes of a response of a REST API; negative is no limit
 }
 
 // runKey keys the run of a program of execute in the context of its calls.
@@ -41,6 +42,7 @@ type run struct {
 
 // FromProgram reports whether ctx is that of an RPC that a program of the
 // execute tool called, for the interceptors and handlers of the server.
+// The calls of REST APIs leave this process, and carry no such mark.
 func FromProgram(ctx context.Context) bool {
 	_, ok := ctx.Value(runKey{}).(*run)
 	return ok
@@ -50,13 +52,13 @@ func FromProgram(ctx context.Context) bool {
 func (a *api) readTools() []orochi.Tool {
 	return []orochi.Tool{{
 		Name:        "spec",
-		Description: `spec()` + "\n\n" + `Returns the API as a dict: "services", each with its "methods", and "messages" and "enums" by their full names.`,
+		Description: `spec()` + "\n\n" + `Returns the API as a dict: "services", each with its "methods", "messages" and "enums" by their full names, "apis", the REST APIs, each with its "operations", "schemas", their types, by their names, and "functions".`,
 		Call: func(context.Context, string) (string, error) {
 			return a.cat.spec, nil
 		},
 	}, {
 		Name:        "search",
-		Description: `search(query="")` + "\n\n" + `Returns the RPCs whose procedure, description or request fields have every word of query, in any case, as dicts of "procedure" and "doc".`,
+		Description: `search(query="")` + "\n\n" + `Returns the RPCs, operations and functions whose name, description or request fields have every word of query, in any case, as dicts of "name" and "doc".`,
 		Params:      []string{"query"},
 		Call: func(_ context.Context, args string) (string, error) {
 			var in struct {
@@ -74,14 +76,14 @@ func (a *api) readTools() []orochi.Tool {
 		},
 	}, {
 		Name:        "describe",
-		Description: `describe(name)` + "\n\n" + `Returns an RPC, with the messages and enums of its request and response, a service, a message or an enum, in Python. name is a procedure, such as "/package.Service/Method", or a full name.`,
+		Description: `describe(name)` + "\n\n" + `Returns an RPC, with the messages and enums of its request and response, a service, a message or an enum, an operation of a REST API, with the types of its request and response, a REST API or a type, or a function, in Python. name is a procedure, such as "/package.Service/Method", a full name, or the name of an operation, such as "petstore.getPetById", of a REST API, of a type or of a function.`,
 		Params:      []string{"name"},
 		Call: func(_ context.Context, args string) (string, error) {
 			var in struct {
 				Name string `json:"name"`
 			}
 			if json.Unmarshal([]byte(args), &in) != nil || in.Name == "" {
-				return "", errors.New(`describe takes the name of an RPC, such as "/package.Service/Method", or of a service, a message or an enum`)
+				return "", errors.New(`describe takes the name of an RPC, such as "/package.Service/Method", or of a service, a message, an enum, an operation, a REST API, a type or a function`)
 			}
 			text, err := a.cat.describe(in.Name)
 			if err != nil {
@@ -98,7 +100,8 @@ func (a *api) callTool() orochi.Tool {
 	return orochi.Tool{
 		Name: "call",
 		Description: `call(procedure, request=None, **fields)` + "\n\n" +
-			`Calls an RPC, such as "/package.Service/Method", and returns its response as a dict, or, for a server-streaming RPC, a list of its responses until the stream ends or, with limit=n, the first n. The request is a dict, its fields as keywords, or both; the keywords procedure and request, and limit for a stream, are those of call. A failed call raises ToolError, whose message starts with the code of the error, such as "not_found: ...".`,
+			`Calls an RPC, such as "/package.Service/Method", and returns its response as a dict, or, for a server-streaming RPC, a list of its responses until the stream ends or, with limit=n, the first n. The request is a dict, its fields as keywords, or both; the keywords procedure and request, and limit for a stream, are those of call. A failed call raises ToolError, whose message starts with the code of the error, such as "not_found: ...". ` +
+			`An operation of a REST API, such as "petstore.getPetById", is called the same way: its request has its parameters by their names, and its body as "body"; it returns the JSON of the response, or its text as a str, and a failed call raises ToolError, whose message starts with the HTTP status, such as "HTTP 404 Not Found: ...".`,
 		Params: []string{"procedure", "request"},
 		Call:   a.call,
 	}
@@ -111,12 +114,15 @@ func (a *api) call(ctx context.Context, args string) (string, error) {
 	}
 	var procedure string
 	if json.Unmarshal(in["procedure"], &procedure) != nil || procedure == "" {
-		return "", errors.New(`call takes the procedure of an RPC first, such as "/package.Service/Method"`)
+		return "", errors.New(`call takes the procedure of an RPC first, such as "/package.Service/Method", or the name of an operation`)
 	}
 	delete(in, "procedure")
-	m, err := a.cat.method(procedure)
+	m, o, err := a.cat.lookup(procedure)
 	if err != nil {
 		return "", err
+	}
+	if o != nil {
+		return a.callOperation(ctx, o, in)
 	}
 	limit := -1
 	if raw, ok := in["limit"]; ok && m.spec.StreamType == connect.StreamTypeServer {
