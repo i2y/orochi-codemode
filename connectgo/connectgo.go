@@ -42,6 +42,8 @@
 //
 // The package is not named connect, so that a program imports it beside
 // connectrpc.com/connect/v2.
+//
+// Its guide is at https://i2y.github.io/orochi-codemode/server/connect/.
 package connectgo
 
 import (

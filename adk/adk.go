@@ -6,6 +6,8 @@
 // the functions. CodeMode makes a Toolset that gives each invocation of the
 // runner the tool, with function tools of ADK, such as those that
 // functiontool.New makes, as the functions.
+//
+// Its guide is at https://i2y.github.io/orochi-codemode/frameworks/adk/.
 package adk
 
 import (

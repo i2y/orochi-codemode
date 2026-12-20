@@ -14,6 +14,8 @@
 //
 // The package is not named fantasy, so that a program imports it beside
 // charm.land/fantasy without renaming either.
+//
+// Its guide is at https://i2y.github.io/orochi-codemode/frameworks/fantasy/.
 package charmfantasy
 
 import (

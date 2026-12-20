@@ -1,8 +1,13 @@
 # orochi-codemode
 
+[![Go Reference](https://pkg.go.dev/badge/github.com/i2y/orochi-codemode.svg)](https://pkg.go.dev/github.com/i2y/orochi-codemode)
+[![Documentation](https://img.shields.io/badge/docs-i2y.github.io%2Forochi--codemode-blue)](https://i2y.github.io/orochi-codemode/)
+
 Code Mode for Go agents, with [orochi](https://github.com/i2y/orochi), a Python 3.14 interpreter in pure Go.
 
 An agent framework gives a model tools, and the model calls them one at a time: each call is a round trip, and each result goes into the context of the model. In Code Mode, the model writes one Python program that calls the tools as functions. orochi runs the program in your process, under its sandbox, and only what the program returns goes back to the model.
+
+The documentation is at https://i2y.github.io/orochi-codemode/: how to install, guides to Code Mode, tools, Executors, sessions and limits, a page for each framework, Connect services, and the Go API.
 
 This repository fits Code Mode to each framework of orochi's [guide to agent frameworks](https://i2y.github.io/orochi/guide/frameworks/), and to Charm's Fantasy, in two ways, and gives it to [connect-go](https://github.com/connectrpc/connect-go) services, as an MCP server: see [Server side](#server-side-connect-services).
 
@@ -179,7 +184,7 @@ c = api.call("/customers.v1.CustomerService/GetCustomer", name="ann")
 {"city": c["city"], "spent": sum(o["total"] for o in orders)}
 ```
 
-The calls to your server carry the `Authorization` header of the MCP request, so that its interceptors check the caller; the calls to the services of others carry the credentials of their own clients, and those to REST APIs the headers that the catalog gives them.
+The calls to your server carry the `Authorization` header of the MCP request, so that its interceptors check the caller; the calls to the services of others carry the credentials of their own clients, and those to REST APIs the headers that the catalog gives them. See [Connect services](https://i2y.github.io/orochi-codemode/server/connect/) in the documentation.
 
 ## The sandbox and the limits
 

@@ -6,6 +6,8 @@
 // NewTool makes the tool from an orochi.Executor, whose ExecOptions.Tools are
 // the functions. CodeMode makes a middleware of the agent, which gives each run
 // of the agent the tool, with tools of the framework as the functions.
+//
+// Its guide is at https://i2y.github.io/orochi-codemode/frameworks/agent-framework/.
 package agentframework
 
 import (

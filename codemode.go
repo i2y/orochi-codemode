@@ -11,6 +11,9 @@
 //     functions of the Executor's ExecOptions.Tools.
 //   - CodeMode makes it from the tools of the framework that the agent already
 //     has, which the program then calls in place of the model.
+//
+// The documentation, with a page for each framework, is at
+// https://i2y.github.io/orochi-codemode/.
 package codemode
 
 import (

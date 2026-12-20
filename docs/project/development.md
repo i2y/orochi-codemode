@@ -46,7 +46,7 @@ $ uvx --from zensical==0.1.6 zensical serve   # preview at http://localhost:8000
 $ uvx --from zensical==0.1.6 zensical build   # write the site to site/
 ```
 
-The workflow `.github/workflows/docs.yml` builds the site and publishes it to GitHub Pages when `docs/` or `zensical.toml` changes on `main`, while the repository is public: a site on GitHub Pages is public.
+The workflow `.github/workflows/docs.yml` builds the site and publishes it to GitHub Pages, at https://i2y.github.io/orochi-codemode/, when `docs/` or `zensical.toml` changes on `main`, while the repository is public: a site on GitHub Pages is public. It can be run by hand too, from the Actions tab.
 
 ## A release
 

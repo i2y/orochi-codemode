@@ -4,6 +4,8 @@
 //
 // NewTool makes the tool from an orochi.Executor, whose ExecOptions.Tools are
 // the functions. CodeMode makes it from tools of the framework.
+//
+// Its guide is at https://i2y.github.io/orochi-codemode/frameworks/genkit/.
 package genkitgo
 
 import (

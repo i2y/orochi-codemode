@@ -36,6 +36,8 @@
 // approval, cannot do so in the middle of a program: the call fails in the
 // program. Give such tools to the agent itself, and also those that end the
 // agent or transfer to another.
+//
+// Its guide is at https://i2y.github.io/orochi-codemode/frameworks/eino/.
 package eino
 
 import (

@@ -6,6 +6,8 @@
 // the functions. The package has no CodeMode: the SDK has no tool type that
 // holds a Go function, so there are no tools of the agent for the programs to
 // call.
+//
+// Its guide is at https://i2y.github.io/orochi-codemode/frameworks/openai/.
 package openaisdk
 
 import (
