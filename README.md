@@ -4,7 +4,7 @@ Code Mode for Go agents, with [orochi](https://github.com/i2y/orochi), a Python 
 
 An agent framework gives a model tools, and the model calls them one at a time: each call is a round trip, and each result goes into the context of the model. In Code Mode, the model writes one Python program that calls the tools as functions. orochi runs the program in your process, under its sandbox, and only what the program returns goes back to the model.
 
-This repository fits Code Mode to each framework of orochi's [guide to agent frameworks](https://i2y.github.io/orochi/guide/frameworks/), in two ways:
+This repository fits Code Mode to each framework of orochi's [guide to agent frameworks](https://i2y.github.io/orochi/guide/frameworks/), and to Charm's Fantasy, in two ways:
 
 - `NewTool` makes a tool of the framework from an `orochi.Executor`. The program calls the Go functions of the Executor's `ExecOptions.Tools`.
 - `CodeMode` makes the tool from the tools that the agent already has. The program calls them in place of the model.
@@ -16,6 +16,7 @@ This repository fits Code Mode to each framework of orochi's [guide to agent fra
 | [Genkit Go](https://github.com/firebase/genkit) | `github.com/i2y/orochi-codemode/genkitgo` | `ai.Tool` | an `ai.Tool` and a `codemode.Session` |
 | [Microsoft Agent Framework](https://github.com/microsoft/agent-framework-go) | `github.com/i2y/orochi-codemode/agentframework` | `tool.FuncTool` | a middleware of the agent |
 | [LangChainGo](https://github.com/tmc/langchaingo) | `github.com/i2y/orochi-codemode/langchaingo` | `tools.Tool` | a `tools.Tool` and a `codemode.Session` |
+| [Fantasy](https://github.com/charmbracelet/fantasy) | `github.com/i2y/orochi-codemode/charmfantasy` | `fantasy.AgentTool`, and the model and options of the agent | a `fantasy.Agent` |
 | [Anthropic SDK](https://github.com/anthropics/anthropic-sdk-go) | `github.com/i2y/orochi-codemode/anthropicsdk` | `anthropic.BetaTool`, as the SDK's tool runner runs | a `CodeTool` and a `codemode.Session` |
 | [OpenAI SDK](https://github.com/openai/openai-go) | `github.com/i2y/orochi-codemode/openaisdk` | (none: the SDK has no tool type that holds a Go function) | |
 
@@ -93,6 +94,18 @@ One call of `run_python` made four calls of the tools, and only the total went b
 
 In the Microsoft Agent Framework, `CodeMode` returns a middleware of the agent, for `agent.Config.Middlewares`, which gives each run of the agent the tool.
 
+Fantasy has no middleware, and an agent of Fantasy takes no tools once it is made, so `CodeMode` makes the agent, from the model and the options of `fantasy.NewAgent`. Its `Generate` and `Stream` give each run the tool. The package is `charmfantasy`, so that a program imports it beside `charm.land/fantasy`:
+
+```go
+agent, err := charmfantasy.CodeMode(model, []fantasy.AgentTool{getOrder, remember}, codemode.Config{
+	ExecOptions: orochi.ExecOptions{Stdlib: stdlib.FS},
+}, fantasy.WithSystemPrompt(prompt))
+if err != nil {
+	log.Fatal(err)
+}
+result, err := agent.Generate(ctx, fantasy.AgentCall{Prompt: question})
+```
+
 In Eino, `CodeMode` returns a middleware of the agent too, and the calls of a program go through a `compose.ToolsNode`, so that the callbacks, the middleware and the handlers of the agent see them:
 
 ```go
@@ -122,7 +135,7 @@ What goes wrong in a program is an answer for the model, which can send a progra
 The names that a program defines stay for the next program of the same session.
 
 - With `NewTool`, the Executor is the session.
-- In Eino and the Microsoft Agent Framework, each run of the agent has a Session of its own, and in ADK Go each invocation of the runner. The Session closes when the run ends or fails, and no other run sees its names, even when one agent serves many conversations.
+- In Eino, the Microsoft Agent Framework and Fantasy, each run of the agent has a Session of its own, and in ADK Go each invocation of the runner. The Session closes when the run ends or fails, and no other run sees its names, even when one agent serves many conversations.
 - In Genkit Go, LangChainGo and the Anthropic SDK, `CodeMode` returns a `codemode.Session` beside the tool. The programs of all the calls of the tool share it, so give each conversation a tool of its own, and close the Session when the conversation ends.
 
 A Session starts its Executor at its first program.
@@ -133,10 +146,10 @@ A program cannot stop to wait for a person, or for a long task. `CodeMode` refus
 
 - a tool that requires approval or confirmation, or that interrupts the agent: give it to the agent itself;
 - a long-running tool of ADK Go;
-- a tool that returns more than text, such as an enhanced tool of Eino or a multipart tool of Genkit Go;
+- a tool that returns more than text, such as an enhanced tool of Eino, a multipart tool of Genkit Go, or a tool of Fantasy that returns an image or other media;
 - a tool that only the caller of the agent runs.
 
-A tool that acts on the agent, such as by a transfer to another agent, does so once the program has ended. Give such tools to the agent itself.
+A tool that acts on the agent, such as by a transfer to another agent, does so once the program has ended. Give such tools to the agent itself. A tool of Fantasy that ends the turn (`StopTurn`) also ends it once the program has ended, and the program can call no more tools after it.
 
 ## The sandbox and the limits
 
