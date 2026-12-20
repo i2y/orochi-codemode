@@ -5,7 +5,7 @@ go 1.27.0
 require (
 	charm.land/fantasy v0.48.6
 	github.com/i2y/orochi v0.10.3
-	github.com/i2y/orochi-codemode v0.0.0
+	github.com/i2y/orochi-codemode v0.1.0
 )
 
 require (
@@ -28,5 +28,3 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.64.0 // indirect
 )
-
-replace github.com/i2y/orochi-codemode => ../

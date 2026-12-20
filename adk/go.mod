@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/i2y/orochi v0.10.3
-	github.com/i2y/orochi-codemode v0.0.0
+	github.com/i2y/orochi-codemode v0.1.0
 	google.golang.org/adk/v2 v2.10.0
 	google.golang.org/genai v1.77.0
 )
@@ -51,5 +51,3 @@ require (
 	rsc.io/omap v1.2.0 // indirect
 	rsc.io/ordered v1.1.1 // indirect
 )
-
-replace github.com/i2y/orochi-codemode => ../

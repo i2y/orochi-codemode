@@ -6,7 +6,7 @@ require (
 	connectrpc.com/connect/v2 v2.2.0
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/i2y/orochi v0.10.3
-	github.com/i2y/orochi-codemode v0.0.0
+	github.com/i2y/orochi-codemode v0.1.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	go.yaml.in/yaml/v4 v4.0.0
 	google.golang.org/protobuf v1.36.11
@@ -36,5 +36,3 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.64.0 // indirect
 )
-
-replace github.com/i2y/orochi-codemode => ../
