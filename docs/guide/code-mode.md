@@ -15,7 +15,7 @@ In Code Mode, the model gets one tool more, `run_python`, and writes a program t
 Its description tells the model what a program can do, and gives the signature of each function. For the tools `get_order` and `remember`:
 
 ```text
-Runs a Python 3.14 program, and returns what it prints and the value of its last expression. Only that comes back to you, so do the loops, filters, joins and sums in the program, and return the answer instead of the raw data.
+Runs a Python 3.15 program, and returns what it prints and the value of its last expression. Only that comes back to you, so do the loops, filters, joins and sums in the program, and return the answer instead of the raw data.
 
 - Names stay from one call of this tool to the next.
 - The standard library is there. NumPy and pandas are not.

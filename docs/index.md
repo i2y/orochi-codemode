@@ -6,7 +6,7 @@ hide:
 
 # orochi-codemode
 
-**Code Mode for Go agents.** Instead of calling the tools of an agent one at a time, the model writes one Python program that calls them as functions. [orochi](https://github.com/i2y/orochi), a Python 3.14 interpreter in pure Go, runs the program in your process, under its sandbox, and only what the program returns goes back to the model.
+**Code Mode for Go agents.** Instead of calling the tools of an agent one at a time, the model writes one Python program that calls them as functions. [orochi](https://github.com/i2y/orochi), a Python 3.15 interpreter in pure Go, runs the program in your process, under its sandbox, and only what the program returns goes back to the model.
 
 === "What you write"
 
@@ -121,4 +121,4 @@ The module `connectgo` gives Code Mode to a [connect-go](https://github.com/conn
 - Programs that need NumPy or pandas. orochi runs pure Python, with the standard library.
 
 !!! note "Status"
-    orochi-codemode is young: v0.1.0 is its first release, and its API may change before v1. It needs Go 1.27 and orochi v0.10.3.
+    orochi-codemode is young: v0.1.0 is its first release, and its API may change before v1. It needs Go 1.27 and orochi v0.11.0.

@@ -408,7 +408,7 @@ Define it as you would for the agent. The description of its parameter goes into
 The model sees one tool, `run_python`, with one argument, `code`. Its description says what a program can do, and lists the functions:
 
 ```text
-Runs a Python 3.14 program, and returns what it prints and the value of its last expression. Only that comes back to you, so do the loops, filters, joins and sums in the program, and return the answer instead of the raw data.
+Runs a Python 3.15 program, and returns what it prints and the value of its last expression. Only that comes back to you, so do the loops, filters, joins and sums in the program, and return the answer instead of the raw data.
 
 - Names stay from one call of this tool to the next.
 - The standard library is there. NumPy and pandas are not.

@@ -284,7 +284,7 @@ Give `NewTool` the Executor, and a description that tells the model of the funct
 A `Description` that starts with the signature of the function is used as it is. For `lookup_order`, the model reads:
 
 ```text
-Runs a Python 3.14 program, and returns what it prints and the value of its last expression. Only that comes back to you, so do the loops, filters, joins and sums in the program, and return the answer instead of the raw data.
+Runs a Python 3.15 program, and returns what it prints and the value of its last expression. Only that comes back to you, so do the loops, filters, joins and sums in the program, and return the answer instead of the raw data.
 
 - Names stay from one call of this tool to the next.
 - The standard library is there. NumPy and pandas are not.

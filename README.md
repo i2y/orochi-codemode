@@ -3,7 +3,7 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/i2y/orochi-codemode.svg)](https://pkg.go.dev/github.com/i2y/orochi-codemode)
 [![Documentation](https://img.shields.io/badge/docs-i2y.github.io%2Forochi--codemode-blue)](https://i2y.github.io/orochi-codemode/)
 
-Code Mode for Go agents, with [orochi](https://github.com/i2y/orochi), a Python 3.14 interpreter in pure Go.
+Code Mode for Go agents, with [orochi](https://github.com/i2y/orochi), a Python 3.15 interpreter in pure Go.
 
 An agent framework gives a model tools, and the model calls them one at a time: each call is a round trip, and each result goes into the context of the model. In Code Mode, the model writes one Python program that calls the tools as functions. orochi runs the program in your process, under its sandbox, and only what the program returns goes back to the model.
 
