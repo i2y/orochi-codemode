@@ -41,8 +41,8 @@ github.com/gopherjs/gopherjs v1.17.2/go.mod h1:pRRIvn/QzFLrKfvEz3qUuEhtE/zLCWfre
 github.com/hashicorp/golang-lru/v2 v2.0.7 h1:a+bsQ5rvGLjzHuww6tVxozPZFVghXaHOwFs4luLUK2k=
 github.com/hashicorp/golang-lru/v2 v2.0.7/go.mod h1:QeFd9opnmA6QUJc5vARoKUSoFhyfM2/ZepoAG6RGpeM=
 github.com/hpcloud/tail v1.0.0/go.mod h1:ab1qPbhIpdTxEkNHXyeSf5vhxWSCs/tWer42PpOxQnU=
-github.com/i2y/orochi v0.10.3 h1:kKS5zinr5W4jy470Pngc4JTr+Xxk9gPAMQBxW0RTN1s=
-github.com/i2y/orochi v0.10.3/go.mod h1:2tK0cbft8bB4T58YkGiEBzpbrF1GWvXW/sBYEd0Egho=
+github.com/i2y/orochi v0.11.0 h1:ReKhoWJV0EP81Rit9wSXOSLO4l2gG8/r5Ufy1XrlPVc=
+github.com/i2y/orochi v0.11.0/go.mod h1:NJahVHNoTAL3JKMXvwWnN06tgYRsx1aT3AaPa1kazgo=
 github.com/i2y/orochi-codemode v0.1.0 h1:gSB0LfbHwmgI3tsls3LV8L7t5hheaBSmjDIvDha2vTA=
 github.com/i2y/orochi-codemode v0.1.0/go.mod h1:4PBrNqA6NzaLr7pp8hZYRz20kug4ge4f9RzNBI5hns4=
 github.com/josharian/intern v1.0.0/go.mod h1:5DoeVV0s6jJacbCEi61lwdGj/aVlrQvzHFFd8Hwg//Y=

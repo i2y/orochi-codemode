@@ -2,7 +2,7 @@
 // MCP server with two tools, search and execute. A program of search reads
 // the API; a program of execute calls its RPCs, and only what the program
 // returns goes back to the model. The programs are Python, which orochi, a
-// Python 3.14 interpreter in pure Go, runs under its sandbox.
+// Python 3.15 interpreter in pure Go, runs under its sandbox.
 //
 //	server := connect.NewServer(interceptors...)
 //	ordersv1connect.RegisterOrderServiceHandler(server, shop)
@@ -321,7 +321,7 @@ func describeTools(module string, cat *catalog) (search, execute string) {
 	r := strings.NewReplacer("api.", module+".", `"import api"`, `"import `+module+`"`)
 	rest := len(cat.apis) > 0
 	var b strings.Builder
-	b.WriteString(`Runs a Python 3.14 program that reads the API of this server, and returns what it prints and the value of its last expression. The program reads the API from the module api ("import api"); it cannot call the API: call it with execute.
+	b.WriteString(`Runs a Python 3.15 program that reads the API of this server, and returns what it prints and the value of its last expression. The program reads the API from the module api ("import api"); it cannot call the API: call it with execute.
 
 `)
 	if rest {
@@ -338,7 +338,7 @@ func describeTools(module string, cat *catalog) (search, execute string) {
 	b.WriteString("- The names that a program defines stay for the next programs of this tool.\n")
 	search = r.Replace(b.String()) + "\n" + cat.overview()
 	b.Reset()
-	b.WriteString(`Runs a Python 3.14 program that calls the API of this server, and returns what it prints and the value of its last expression. Only that comes back to you, so do the loops, filters, joins and sums in the program, and return the answer, not the raw data.
+	b.WriteString(`Runs a Python 3.15 program that calls the API of this server, and returns what it prints and the value of its last expression. Only that comes back to you, so do the loops, filters, joins and sums in the program, and return the answer, not the raw data.
 
 `)
 	if cat.count > 0 || !rest {

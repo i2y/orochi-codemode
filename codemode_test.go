@@ -98,7 +98,7 @@ func TestToolNames(t *testing.T) {
 }
 
 func TestDescribe(t *testing.T) {
-	if d := codemode.Describe("", nil); strings.Contains(d, "Functions:") || !strings.Contains(d, "Python 3.14") {
+	if d := codemode.Describe("", nil); strings.Contains(d, "Functions:") || !strings.Contains(d, "Python 3.15") {
 		t.Errorf("Describe without tools:\n%s", d)
 	}
 	d := codemode.Describe("shop", []orochi.Tool{

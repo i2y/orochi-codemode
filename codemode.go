@@ -1,4 +1,4 @@
-// Package codemode gives an agent Code Mode with orochi, a Python 3.14
+// Package codemode gives an agent Code Mode with orochi, a Python 3.15
 // interpreter in pure Go. Instead of calling its tools one at a time, the
 // model writes a Python program that calls them as functions. orochi runs the
 // program in this process, under its sandbox, and only what the program
@@ -75,7 +75,7 @@ type Config struct {
 	ExecOptions orochi.ExecOptions
 }
 
-const description = `Runs a Python 3.14 program, and returns what it prints and the value of its last expression. Only that comes back to you, so do the loops, filters, joins and sums in the program, and return the answer instead of the raw data.
+const description = `Runs a Python 3.15 program, and returns what it prints and the value of its last expression. Only that comes back to you, so do the loops, filters, joins and sums in the program, and return the answer instead of the raw data.
 
 - Names stay from one call of this tool to the next.
 - The standard library is there. NumPy and pandas are not.

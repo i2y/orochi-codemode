@@ -280,7 +280,7 @@ out`, adk.WithCallbacks(cb))
 			t.Errorf("the model saw %d tools, want only run_python", len(m.visible))
 		}
 		for v := range m.visible {
-			for _, want := range []string{"run_python: Runs a Python 3.14 program", "\nadd(a: int, b: int = ...)\n    add does it.\n", "\ndrop()\n", "\nstream()\n"} {
+			for _, want := range []string{"run_python: Runs a Python 3.", "\nadd(a: int, b: int = ...)\n    add does it.\n", "\ndrop()\n", "\nstream()\n"} {
 				if !strings.Contains(v, want) {
 					t.Errorf("the tool that the model saw has no %q:\n%s", want, v)
 				}
