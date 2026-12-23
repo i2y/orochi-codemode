@@ -28,7 +28,7 @@ The module of a framework requires the framework and the root module, `github.co
 ## Requirements
 
 - Go 1.27 or later, as orochi needs.
-- orochi v0.13.0 or later, which each module requires.
+- orochi v0.14.0 or later, which each module requires.
 - The current major version of the framework, such as v2 of ADK Go. [Frameworks](../frameworks/index.md) lists the versions that the modules are tested with.
 
 ## The standard library
