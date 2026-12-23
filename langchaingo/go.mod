@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/i2y/orochi v0.13.0
-	github.com/i2y/orochi-codemode v0.1.0
+	github.com/i2y/orochi-codemode v0.2.0
 	github.com/tmc/langchaingo v0.1.18
 )
 
