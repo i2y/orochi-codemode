@@ -3,7 +3,7 @@ module github.com/i2y/orochi-codemode/openaisdk
 go 1.27
 
 require (
-	github.com/i2y/orochi v0.13.0
+	github.com/i2y/orochi v0.14.0
 	github.com/i2y/orochi-codemode v0.2.0
 	github.com/openai/openai-go/v4 v4.12.0
 )
