@@ -54,8 +54,8 @@ github.com/hashicorp/golang-lru/v2 v2.0.7 h1:a+bsQ5rvGLjzHuww6tVxozPZFVghXaHOwFs
 github.com/hashicorp/golang-lru/v2 v2.0.7/go.mod h1:QeFd9opnmA6QUJc5vARoKUSoFhyfM2/ZepoAG6RGpeM=
 github.com/i2y/orochi v0.14.0 h1:KxJAvrxgIKbOVMYzPlwrblLgnpSKXAN8wDo8a4tFOME=
 github.com/i2y/orochi v0.14.0/go.mod h1:NJahVHNoTAL3JKMXvwWnN06tgYRsx1aT3AaPa1kazgo=
-github.com/i2y/orochi-codemode v0.2.0 h1:ZLNlhATT6pONpi7Kpw8NClU0QPvY5z7sxK73Ocjz2EE=
-github.com/i2y/orochi-codemode v0.2.0/go.mod h1:gRjcREE0KSTSJrASG5bHRyJ9G+OjkOMQA8ezEz4VrSk=
+github.com/i2y/orochi-codemode v0.2.1 h1:OR/L+/fTjd4fMBzIa+0a17DHZcw5KREl2Lh1iii+OTs=
+github.com/i2y/orochi-codemode v0.2.1/go.mod h1:FcQ9HO3K133fZca1bEM1lbH71+AXJd0Qlg00aYQYW9w=
 github.com/invopop/jsonschema v0.14.0 h1:MHQqLhvpNUZfw+hM3AZDYK7jxO8FZoQeQM77g8iyZjg=
 github.com/invopop/jsonschema v0.14.0/go.mod h1:ygm6C2EaVNMBDPpaPlnOA2pFAxBnxGjFlMZABxm9n2I=
 github.com/jinzhu/inflection v1.0.0 h1:K317FqzuhWc8YvSVlFMCCUb36O/S9MCKRDI7QkRKD/E=
