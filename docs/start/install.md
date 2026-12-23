@@ -23,7 +23,7 @@ $ go get github.com/i2y/orochi-codemode/eino github.com/i2y/orochi
 
 The module of a framework requires the framework and the root module, `github.com/i2y/orochi-codemode`, which has what the modules share.
 
-`go get` takes the latest release of a module. The root module is tagged `v0.1.0`, and each module of a framework with its directory too, such as `eino/v0.1.0`, so that a version is given as `github.com/i2y/orochi-codemode/eino@v0.1.0`.
+`go get` takes the latest release of a module. The root module is tagged `v0.2.0`, and each module of a framework with its directory too, such as `eino/v0.2.0`, so that a version is given as `github.com/i2y/orochi-codemode/eino@v0.2.0`.
 
 ## Requirements
 
