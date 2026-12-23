@@ -3,7 +3,7 @@ module github.com/i2y/orochi-codemode/agentframework
 go 1.27
 
 require (
-	github.com/i2y/orochi v0.11.0
+	github.com/i2y/orochi v0.13.0
 	github.com/i2y/orochi-codemode v0.1.0
 	github.com/microsoft/agent-framework-go v0.4.0
 )
