@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/i2y/orochi v0.15.2
-	github.com/i2y/orochi-codemode v0.2.1
+	github.com/i2y/orochi-codemode v0.2.2
 	github.com/openai/openai-go/v4 v4.12.0
 )
 

@@ -117,8 +117,8 @@ github.com/huandu/xstrings v1.3.3 h1:/Gcsuc1x8JVbJ9/rlye4xZnVAbEkGauT8lbebqcQws4
 github.com/huandu/xstrings v1.3.3/go.mod h1:y5/lhBue+AyNmUVz9RLU9xbLR0o4KIIExikq4ovT0aE=
 github.com/i2y/orochi v0.15.2 h1:n7dCwj9kIaqJmVRcThRTvuw8Egj9fDcSI51VP4kvLVU=
 github.com/i2y/orochi v0.15.2/go.mod h1:NJahVHNoTAL3JKMXvwWnN06tgYRsx1aT3AaPa1kazgo=
-github.com/i2y/orochi-codemode v0.2.1 h1:OR/L+/fTjd4fMBzIa+0a17DHZcw5KREl2Lh1iii+OTs=
-github.com/i2y/orochi-codemode v0.2.1/go.mod h1:FcQ9HO3K133fZca1bEM1lbH71+AXJd0Qlg00aYQYW9w=
+github.com/i2y/orochi-codemode v0.2.2 h1:CFgF/xk4iAqjD7LprBoAkp6YF9D3KfIZLJPHg9/Ql4M=
+github.com/i2y/orochi-codemode v0.2.2/go.mod h1:J8kVqBb16UYkeFMrpTnMe5ytHZudvQQ4fAOsUjVuDJQ=
 github.com/imdario/mergo v0.3.11/go.mod h1:jmQim1M+e3UYxmgPu/WyfjB3N3VflVyUjjjwH0dnCYA=
 github.com/imdario/mergo v0.3.13 h1:lFzP57bqS/wsqKssCGmtLAb8A0wKjLGrve2q3PPVcBk=
 github.com/imdario/mergo v0.3.13/go.mod h1:4lJ1jqUDcsbIECGy0RUJAXNIhg+6ocWgb1ALK2O4oXg=
