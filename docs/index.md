@@ -121,4 +121,4 @@ The module `connectgo` gives Code Mode to a [connect-go](https://github.com/conn
 - Programs that need NumPy or pandas. orochi runs pure Python, with the standard library.
 
 !!! note "Status"
-    orochi-codemode is young: its latest release is v0.2.1, and its API may change before v1. It needs Go 1.27 and orochi v0.14.0.
+    orochi-codemode is young: its latest release is v0.2.1, and its API may change before v1. It needs Go 1.27 and orochi v0.15.2.
