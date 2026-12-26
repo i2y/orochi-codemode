@@ -73,9 +73,9 @@ The tool answers with orochi's `Result`, in JSON:
 | `tool_calls` | The calls of tools that the program made. |
 | `result_size` | The bytes of output and of the results of the tool calls. |
 | `process_memory` | The memory in use when the program ended, of the whole process. |
-| `session_lost` | With orochi's `ChildProcess` backend: the child process ended, and with it the names of the session. |
+| `session_lost` | The session ended, and with it its names: the child process of orochi's `ChildProcess` backend, or, in your process, the interpreter after a mistake in orochi's own code. |
 
-`stop` says what ended a program that did not finish: `exception`, `exit`, `memory`, or a limit, `time`, `steps`, `tool_calls` or `result_size`. `cancelled` is a context that was cancelled, and `crash` is the end of the child process of orochi's `ChildProcess` backend.
+`stop` says what ended a program that did not finish: `exception`, `exit`, `memory`, or a limit, `time`, `steps`, `tool_calls` or `result_size`. `cancelled` is a context that was cancelled, and `crash` is a session that ended by itself, as `session_lost` says.
 
 ## When a program fails
 
