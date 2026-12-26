@@ -78,4 +78,4 @@ result, err := s.Run(ctx, code)
 
 ## With a child process
 
-With orochi's `ChildProcess` backend, a session lives in a child process. When the child is killed or crashes, the `Result` has `"session_lost": true`: the names of the session are gone, and its `hint` tells the model so. The next program starts a new session, with the same options. [The sandbox and the limits](limits.md#a-process-for-each-session) has more.
+With orochi's `ChildProcess` backend, a session lives in a child process. When the child is killed or crashes, the `Result` has `"session_lost": true`: the names of the session are gone, and its `hint` tells the model so. The next program starts a new session, with the same options. In your process, the same happens when a mistake in orochi's own code ends the interpreter of a session. [The sandbox and the limits](limits.md#a-process-for-each-session) has more.
