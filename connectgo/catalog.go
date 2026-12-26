@@ -52,13 +52,13 @@ type catalog struct {
 	types  map[protoreflect.FullName]protoreflect.Descriptor
 	names  map[protoreflect.FullName]string
 	byName map[string]protoreflect.FullName
-	spec   string // what api.spec returns, in JSON
+	spec   string  // what api.spec returns, in JSON
+	index  []entry // what api.search looks in
 
 	apis    []*restAPI
 	opCount int
 	ops     map[string]*operation   // by name, and by the name of the API, a dot, the method and the path
 	bare    map[string][]*operation // by the method and the path
-	opText  map[*operation]string   // what search looks in, in lower case
 	forward map[*restAPI][]string   // the headers of the MCP request that the calls carry
 	// stypes has the types of the schemas that the operations reach,
 	// requests those of their requests, and snames both by their names in
@@ -82,14 +82,12 @@ type method struct {
 	in, out protoreflect.MessageType
 	client  *connect.Client
 	header  []string // of the MCP request, that the calls carry
-	text    string   // what search looks in, in lower case
 }
 
 // A function is a tool of ExecOptions.Tools, which the programs of execute
 // call.
 type function struct {
 	name, signature, doc string
-	text                 string // what search looks in, in lower case
 }
 
 func newCatalog(sources []Source, tools []orochi.Tool, files *protoregistry.Files, module string) (*catalog, error) {
@@ -103,7 +101,6 @@ func newCatalog(sources []Source, tools []orochi.Tool, files *protoregistry.File
 
 		ops:      map[string]*operation{},
 		bare:     map[string][]*operation{},
-		opText:   map[*operation]string{},
 		forward:  map[*restAPI][]string{},
 		stypes:   map[*openapi3.Schema]*schemaType{},
 		requests: map[*operation]*schemaType{},
@@ -155,19 +152,14 @@ func newCatalog(sources []Source, tools []orochi.Tool, files *protoregistry.File
 	}
 	for _, t := range tools {
 		sig, doc := toolDoc(t)
-		c.functions = append(c.functions, &function{name: t.Name, signature: module + "." + sig, doc: doc,
-			text: strings.ToLower(sig + "\n" + doc)})
+		c.functions = append(c.functions, &function{name: t.Name, signature: module + "." + sig, doc: doc})
 	}
 	if c.count == 0 && len(c.functions) == 0 && len(c.apis) == 0 {
 		return nil, errors.New("connectgo: no unary or server-streaming RPC of Protobuf, no operation of a REST API and no function, for the programs: register the handlers of a server before Server")
 	}
 	c.name()
 	c.addAPIs()
-	for _, s := range c.services {
-		for _, m := range s.methods {
-			m.text = c.searchText(s, m)
-		}
-	}
+	c.index = c.entries()
 	spec, err := json.Marshal(c.specJSON())
 	if err != nil {
 		return nil, fmt.Errorf("connectgo: %w", err)
@@ -316,43 +308,6 @@ func toolDoc(t orochi.Tool) (signature, doc string) {
 	return t.Name + "(" + strings.Join(t.Params, ", ") + ")", doc
 }
 
-// A hit is an RPC, an operation or a function that search found: the
-// procedure of the RPC, or the name of the operation or the function.
-type hit struct {
-	Name string `json:"name"`
-	Doc  string `json:"doc"`
-}
-
-// search returns the RPCs, operations and functions whose text has every
-// word of query, in any case.
-func (c *catalog) search(query string) []hit {
-	words := strings.Fields(strings.ToLower(query))
-	has := func(text string) bool {
-		return !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(text, w) })
-	}
-	hits := []hit{}
-	for _, s := range c.services {
-		for _, m := range s.methods {
-			if has(m.text) {
-				hits = append(hits, hit{m.spec.Procedure, m.doc})
-			}
-		}
-	}
-	for _, r := range c.apis {
-		for _, o := range r.ops {
-			if has(c.opText[o]) {
-				hits = append(hits, hit{o.name, strings.TrimSpace(o.method + " " + o.path + "\n" + o.doc)})
-			}
-		}
-	}
-	for _, f := range c.functions {
-		if has(f.text) {
-			hits = append(hits, hit{f.name, f.doc})
-		}
-	}
-	return hits
-}
-
 // searchText returns what search looks in for m: its procedure, its
 // description and that of its service, the names of its messages, and the
 // names and descriptions of the fields of its request.
@@ -362,7 +317,7 @@ func (c *catalog) searchText(s *service, m *method) string {
 	for i := range fields.Len() {
 		parts = append(parts, string(fields.Get(i).Name()), c.doc(fields.Get(i)))
 	}
-	return strings.ToLower(strings.Join(parts, "\n"))
+	return strings.Join(parts, "\n")
 }
 
 // A wellKnownType is the form of a well-known type in the JSON of Protobuf.

@@ -58,11 +58,6 @@ func (c *catalog) addAPIs() {
 		}
 	}
 	c.nameSchemas()
-	for _, r := range c.apis {
-		for _, o := range r.ops {
-			c.opText[o] = c.searchTextOp(o)
-		}
-	}
 }
 
 // register adds the objects that ref reaches, and the schemas of the
@@ -739,7 +734,7 @@ func (c *catalog) searchTextOp(o *operation) string {
 			}
 		}
 	}
-	return strings.ToLower(strings.Join(parts, "\n"))
+	return strings.Join(parts, "\n")
 }
 
 // The JSON of the REST APIs in api.spec.

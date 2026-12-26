@@ -58,11 +58,12 @@ func (a *api) readTools() []orochi.Tool {
 		},
 	}, {
 		Name:        "search",
-		Description: `search(query="")` + "\n\n" + `Returns the RPCs, operations and functions whose name, description or request fields have every word of query, in any case, as dicts of "name" and "doc".`,
-		Params:      []string{"query"},
+		Description: fmt.Sprintf(`search(query="", limit=%d)`, searchLimit) + "\n\n" + `Returns the RPCs, operations and functions whose name, description or request fields have every word of query, in any case, as dicts of "name" and "doc", the first paragraph of the description. The best matches come first, at most limit of them; limit=None returns them all.`,
+		Params:      []string{"query", "limit"},
 		Call: func(_ context.Context, args string) (string, error) {
 			var in struct {
-				Query *string `json:"query"`
+				Query *string         `json:"query"`
+				Limit json.RawMessage `json:"limit"`
 			}
 			if json.Unmarshal([]byte(args), &in) != nil {
 				return "", errors.New("search takes a str of words")
@@ -71,7 +72,13 @@ func (a *api) readTools() []orochi.Tool {
 			if in.Query != nil {
 				query = *in.Query
 			}
-			b, err := json.Marshal(a.cat.search(query))
+			limit := searchLimit
+			if string(in.Limit) == "null" {
+				limit = -1
+			} else if in.Limit != nil && (json.Unmarshal(in.Limit, &limit) != nil || limit < 0) {
+				return "", errors.New("limit is the number of results to return: an int, 0 or more, or None for all of them")
+			}
+			b, err := json.Marshal(a.cat.search(query, limit))
 			return string(b), err
 		},
 	}, {

@@ -59,7 +59,7 @@ A program reads the rest from the module `api`:
 
 === "search"
 
-    `api.search` finds the RPCs and the functions whose name, comments or request fields have every word:
+    `api.search` finds the RPCs and the functions whose name, comments or request fields have every word, with the first paragraph of their comments:
 
     ```python
     import api
@@ -68,10 +68,12 @@ A program reads the rest from the module `api`:
     ```
 
     ```text
-    /orders.v1.OrderService/ListOrders - ListOrders lists the orders of a customer, the newest first.
-    /orders.v1.OrderService/WatchOrders - WatchOrders streams the orders of a customer.
     /customers.v1.CustomerService/GetCustomer - GetCustomer returns a customer.
+    /orders.v1.OrderService/WatchOrders - WatchOrders streams the orders of a customer.
+    /orders.v1.OrderService/ListOrders - ListOrders lists the orders of a customer, the newest first.
     ```
+
+    The best matches come first: those with the most of the words in their name and that first paragraph, and of these the shortest. `api.search` returns at most 20 of them; `limit=n` returns `n`, and `limit=None` all.
 
 === "describe"
 
