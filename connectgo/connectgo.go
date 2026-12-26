@@ -55,6 +55,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/i2y/orochi"
@@ -179,7 +180,33 @@ type handler struct {
 
 // A pair is the Python sessions of an MCP session.
 type pair struct {
-	search, execute *codemode.Session
+	search, execute *session
+}
+
+// A session is a Python session whose programs find the module of the API
+// imported: models forget to import it.
+type session struct {
+	*codemode.Session
+	module   string
+	imported atomic.Bool // in the interpreter that the session has now
+}
+
+// run runs code, as Run does, after the import when the interpreter is new:
+// at the first program, and at the first after one with which the session
+// was lost. Only then, as a program may give the name another value.
+func (s *session) run(ctx context.Context, code string) (string, error) {
+	if !s.imported.Load() {
+		text, err := s.Run(ctx, "import "+s.module)
+		if err != nil {
+			return "", err
+		}
+		s.imported.Store(outcome(text).Stop == orochi.StopFinished)
+	}
+	text, err := s.Run(ctx, code)
+	if err == nil && outcome(text).SessionLost {
+		s.imported.Store(false)
+	}
+	return text, err
 }
 
 func newHandler(cfg Config, sources []Source) (*handler, error) {
@@ -224,24 +251,24 @@ func (h *handler) tool(search bool) mcp.ToolHandler {
 			}
 			ctx = context.WithValue(ctx, runKey{}, r)
 		}
-		text, err := s.Run(ctx, code)
+		text, err := s.run(ctx, code)
 		if err != nil {
 			return nil, err
 		}
-		return result(text, !finished(text)), nil
+		return result(text, outcome(text).Stop != orochi.StopFinished), nil
 	}
 }
 
 // session returns the Python session of the tool in the MCP session ss, and
 // what to call when the program has run. The Python sessions of an MCP
 // session close with it.
-func (h *handler) session(ss *mcp.ServerSession, search bool) (*codemode.Session, func(), error) {
+func (h *handler) session(ss *mcp.ServerSession, search bool) (*session, func(), error) {
 	opts := h.execute
 	if search {
 		opts = h.search
 	}
 	if ss == nil {
-		s, err := codemode.NewSession(opts)
+		s, err := newSession(opts)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -257,7 +284,7 @@ func (h *handler) session(ss *mcp.ServerSession, search bool) (*codemode.Session
 			ss.Wait()
 			h.mu.Lock()
 			delete(h.sessions, ss)
-			sessions := []*codemode.Session{p.search, p.execute}
+			sessions := []*session{p.search, p.execute}
 			h.mu.Unlock()
 			for _, s := range sessions {
 				if s != nil {
@@ -272,17 +299,25 @@ func (h *handler) session(ss *mcp.ServerSession, search bool) (*codemode.Session
 	}
 	if *s == nil {
 		var err error
-		if *s, err = codemode.NewSession(opts); err != nil {
+		if *s, err = newSession(opts); err != nil {
 			return nil, nil, err
 		}
 	}
 	return *s, func() {}, nil
 }
 
-func (h *handler) close(s *codemode.Session) {
+func newSession(opts orochi.ExecOptions) (*session, error) {
+	s, err := codemode.NewSession(opts)
+	if err != nil {
+		return nil, err
+	}
+	return &session{Session: s, module: opts.ToolModule}, nil
+}
+
+func (h *handler) close(s *session) {
 	s.Close()
 	if h.closed != nil {
-		h.closed(s)
+		h.closed(s.Session)
 	}
 }
 
@@ -291,13 +326,14 @@ func result(text string, isError bool) *mcp.CallToolResult {
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}, IsError: isError}
 }
 
-// finished reports whether the Result in text says that the program ran to
-// its end.
-func finished(text string) bool {
-	var res struct {
-		Stop orochi.StopReason `json:"stop"`
-	}
-	return json.Unmarshal([]byte(text), &res) == nil && res.Stop == orochi.StopFinished
+// outcome returns how the program of the Result in text ended: its Stop and
+// its SessionLost.
+func outcome(text string) (res struct {
+	Stop        orochi.StopReason `json:"stop"`
+	SessionLost bool              `json:"session_lost"`
+}) {
+	json.Unmarshal([]byte(text), &res)
+	return res
 }
 
 // kinds returns what the programs call: RPCs, operations, both, or
@@ -318,31 +354,32 @@ func (c *catalog) kinds() string {
 // search has the services and RPCs of the API, and its REST APIs and their
 // operations, or only the services and REST APIs when the others are many.
 func describeTools(module string, cat *catalog) (search, execute string) {
-	r := strings.NewReplacer("api.", module+".", `"import api"`, `"import `+module+`"`)
+	r := strings.NewReplacer("api.", module+".", "module api", "module "+module)
 	rest := len(cat.apis) > 0
+	hits := fmt.Sprintf(`, the first paragraph of the description. The best matches come first, at most %d of them: limit=n returns n, and limit=None all.`, searchLimit)
 	var b strings.Builder
-	b.WriteString(`Runs a Python 3.15 program that reads the API of this server, and returns what it prints and the value of its last expression. The program reads the API from the module api ("import api"); it cannot call the API: call it with execute.
+	b.WriteString(`Runs a Python 3.15 program that reads the API of this server, and returns what it prints and the value of its last expression. The program reads the API with the module api, which is imported already; it cannot call the API: call it with execute.
 
 `)
 	if rest {
-		b.WriteString(`- api.search("order cancel") returns the RPCs, operations and functions whose name, description or request fields have every word, as dicts of "name" (the procedure of an RPC, or the name of an operation or a function) and "doc".
-- print(api.describe("/package.Service/Method")) prints an RPC in Python: how to call it, and the messages and enums of its request and response as TypedDicts and Literals. describe takes the full name of a service, a message or an enum, the name of an operation, such as "petstore.getPetById", of a REST API, of a type of one, or of a function, too.
+		b.WriteString(`- api.search("order cancel") returns the RPCs, operations and functions whose name, description or request fields have every word, as dicts of "name" (the procedure of an RPC, or the name of an operation or a function) and "doc"` + hits + `
+- print(api.describe("/package.Service/Method")) prints an RPC in Python: how to call it, and the messages and enums of its request and response as TypedDicts and Literals; the types deep in a large response are only named. describe takes the names of these, the full name of a service, a message or an enum, the name of an operation, such as "petstore.getPetById", of a REST API, of a type of one, or of a function, too.
 - api.spec() returns the whole API as a dict: "services", each with its "methods", "messages" and "enums" by their full names, "apis", each with its "operations", "schemas" by their names, and "functions".
 `)
 	} else {
-		b.WriteString(`- api.search("order cancel") returns the RPCs and functions whose name, description or request fields have every word, as dicts of "name" (the procedure of an RPC, or the name of a function) and "doc".
-- print(api.describe("/package.Service/Method")) prints an RPC in Python: how to call it, and the messages and enums of its request and response as TypedDicts and Literals. describe takes the full name of a service, a message or an enum, or the name of a function, too.
+		b.WriteString(`- api.search("order cancel") returns the RPCs and functions whose name, description or request fields have every word, as dicts of "name" (the procedure of an RPC, or the name of a function) and "doc"` + hits + `
+- print(api.describe("/package.Service/Method")) prints an RPC in Python: how to call it, and the messages and enums of its request and response as TypedDicts and Literals; the types deep in a large response are only named. describe takes the names of these, the full name of a service, a message or an enum, or the name of a function, too.
 - api.spec() returns the whole API as a dict: "services", each with its "methods", "messages" and "enums" by their full names, and "functions".
 `)
 	}
 	b.WriteString("- The names that a program defines stay for the next programs of this tool.\n")
 	search = r.Replace(b.String()) + "\n" + cat.overview()
 	b.Reset()
-	b.WriteString(`Runs a Python 3.15 program that calls the API of this server, and returns what it prints and the value of its last expression. Only that comes back to you, so do the loops, filters, joins and sums in the program, and return the answer, not the raw data.
+	b.WriteString(`Runs a Python 3.15 program that calls the API of this server with the module api, which is imported already, and returns what it prints and the value of its last expression. Only that comes back to you, so do the loops, filters, joins and sums in the program, and return the answer, not the raw data.
 
 `)
 	if cat.count > 0 || !rest {
-		b.WriteString(`- Start with "import api", and call an RPC with api.call(procedure, request), such as api.call("/package.Service/Method", {"field": value}), or with the fields as keywords. It returns the response as a dict of every field; a server-streaming RPC returns a list of its responses, until the stream ends or, with limit=n, the first n. 64-bit integers are ints, enums the names of their values, timestamps strs in RFC 3339.
+		b.WriteString(`- Call an RPC with api.call(procedure, request), such as api.call("/package.Service/Method", {"field": value}), or with the fields as keywords. It returns the response as a dict of every field; a server-streaming RPC returns a list of its responses, until the stream ends or, with limit=n, the first n. 64-bit integers are ints, enums the names of their values, timestamps strs in RFC 3339.
 - A call that fails raises api.ToolError, whose message starts with the code of the error, such as "not_found: ...".
 `)
 	}

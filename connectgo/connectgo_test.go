@@ -488,7 +488,7 @@ func TestSources(t *testing.T) {
 		}
 	}
 	if got := value(t, cs, SearchTool, `import api
-[h["name"] for h in api.search("customer")]`); got != "['/orders.v1.OrderService/ListOrders', '/orders.v1.OrderService/WatchOrders', '/customers.v1.CustomerService/GetCustomer']" {
+[h["name"] for h in api.search("customer")]`); got != "['/customers.v1.CustomerService/GetCustomer', '/orders.v1.OrderService/WatchOrders', '/orders.v1.OrderService/ListOrders']" {
 		t.Errorf("search: %s", got)
 	}
 	if got := value(t, cs, SearchTool, `print(api.describe("points_value"))

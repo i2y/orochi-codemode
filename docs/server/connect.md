@@ -55,23 +55,24 @@ customers.v1.CustomerService: CustomerService keeps the customers, and another t
 - /customers.v1.CustomerService/GetCustomer: GetCustomer returns a customer.
 ```
 
-A program reads the rest from the module `api`:
+A program reads the rest from the module `api`, which is imported already:
 
 === "search"
 
-    `api.search` finds the RPCs and the functions whose name, comments or request fields have every word:
+    `api.search` finds the RPCs and the functions whose name, comments or request fields have every word, with the first paragraph of their comments:
 
     ```python
-    import api
     for h in api.search("customer"):
         print(h["name"], "-", h["doc"])
     ```
 
     ```text
-    /orders.v1.OrderService/ListOrders - ListOrders lists the orders of a customer, the newest first.
-    /orders.v1.OrderService/WatchOrders - WatchOrders streams the orders of a customer.
     /customers.v1.CustomerService/GetCustomer - GetCustomer returns a customer.
+    /orders.v1.OrderService/WatchOrders - WatchOrders streams the orders of a customer.
+    /orders.v1.OrderService/ListOrders - ListOrders lists the orders of a customer, the newest first.
     ```
+
+    The best matches come first: those with the most of the words in their name and that first paragraph, and of these the shortest. `api.search` returns at most 20 of them; `limit=n` returns `n`, and `limit=None` all.
 
 === "describe"
 
@@ -116,12 +117,13 @@ A program reads the rest from the module `api`:
         quantity: int
     ```
 
+    The types of the request are all there. Of those of the response, `api.describe` writes the nearest, and when these have 2000 bytes it only names the others, in a comment at the end. It takes their names too, such as `api.describe("Item")`.
+
 === "execute"
 
     A program of `execute` calls the RPCs of both services, and returns only the answer:
 
     ```python
-    import api
     orders = api.call("/orders.v1.OrderService/ListOrders", customer="ann")["orders"]
     c = api.call("/customers.v1.CustomerService/GetCustomer", name="ann")
     {"city": c["city"], "spent": sum(o["total"] for o in orders)}
@@ -340,7 +342,6 @@ class TicketCustomer(TypedDict):
 `api.describe("helpdesk")` lists the operations of the API, each with its signature, and `api.spec()` has the APIs under `"apis"` and their types under `"schemas"`. One program of `execute` calls the help desk and the shop:
 
 ```python
-import api
 out = []
 for t in api.call("helpdesk.listTickets", status="open"):
     orders = api.call("/orders.v1.OrderService/ListOrders", customer=t["customer"]["name"])["orders"]
@@ -426,7 +427,7 @@ mcpHandler, err := connectgo.NewHandler(connectgo.Config{
 
 ## Sessions
 
-Each MCP session has two Python sessions of its own, one for `search` and one for `execute`. The names that a program defines stay for the next programs of the same tool and MCP session, and no other session sees them. The Python sessions start at their first program, and close with the MCP session. The handler of `NewHandler` closes an MCP session that receives no request for 30 minutes (`Config.SessionTimeout`).
+Each MCP session has two Python sessions of its own, one for `search` and one for `execute`. The names that a program defines stay for the next programs of the same tool and MCP session, and no other session sees them. The Python sessions start at their first program, with the module `api` imported, and close with the MCP session. The handler of `NewHandler` closes an MCP session that receives no request for 30 minutes (`Config.SessionTimeout`).
 
 A Python session takes some megabytes, so let only the clients that should use the API open MCP sessions.
 

@@ -58,11 +58,6 @@ func (c *catalog) addAPIs() {
 		}
 	}
 	c.nameSchemas()
-	for _, r := range c.apis {
-		for _, o := range r.ops {
-			c.opText[o] = c.searchTextOp(o)
-		}
-	}
 }
 
 // register adds the objects that ref reaches, and the schemas of the
@@ -520,23 +515,13 @@ func joinNotes(notes ...string) string {
 	return strings.Join(slices.DeleteFunc(slices.Clone(notes), func(n string) bool { return n == "" }), "; ")
 }
 
-// writeSchemaTypes writes the types in roots, and those that they reach,
-// once each, in the order in which they are reached.
-func (c *catalog) writeSchemaTypes(b *strings.Builder, roots []*schemaType) {
-	seen := map[*schemaType]bool{}
-	queue := slices.Clone(roots)
-	for len(queue) > 0 {
-		t := queue[0]
-		queue = queue[1:]
-		if seen[t] {
-			continue
-		}
-		seen[t] = true
-		b.WriteString("\n")
-		var deps []*schemaType
+// writeSchemaTypes writes the types of a request and a response, and those
+// that they reach, as writeNearest does.
+func (c *catalog) writeSchemaTypes(b *strings.Builder, request, response []*schemaType) {
+	writeNearest(b, c.module, request, response, func(b *strings.Builder, t *schemaType) (deps []*schemaType) {
 		c.writeSchemaType(b, t, &deps)
-		queue = append(queue, deps...)
-	}
+		return deps
+	}, func(t *schemaType) string { return t.name })
 }
 
 func (c *catalog) writeSchemaType(b *strings.Builder, t *schemaType, deps *[]*schemaType) {
@@ -663,12 +648,12 @@ func (c *catalog) describeOp(o *operation) string {
 	writeComment(&b, "", o.doc)
 	writeComment(&b, "", c.restKind(o, true))
 	b.WriteString(c.restSignature(o) + "\n")
-	var roots []*schemaType
+	var request, response []*schemaType
 	if t := c.requests[o]; t != nil {
-		roots = append(roots, t)
+		request = append(request, t)
 	}
-	c.resultType(o, &roots)
-	c.writeSchemaTypes(&b, roots)
+	c.resultType(o, &response)
+	c.writeSchemaTypes(&b, request, response)
 	return b.String()
 }
 
@@ -739,7 +724,7 @@ func (c *catalog) searchTextOp(o *operation) string {
 			}
 		}
 	}
-	return strings.ToLower(strings.Join(parts, "\n"))
+	return strings.Join(parts, "\n")
 }
 
 // The JSON of the REST APIs in api.spec.
