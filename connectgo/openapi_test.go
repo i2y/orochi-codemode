@@ -153,7 +153,7 @@ func TestOpenAPI(t *testing.T) {
 [h["name"] for h in api.search("ticket open")]`); got != "['helpdesk.openTicket']" {
 		t.Errorf("search: %s", got)
 	}
-	if got := value(t, cs, SearchTool, `api.search("note says")`); got != `[{'name': 'helpdesk.POST /tickets/{id}/notes', 'doc': 'POST /tickets/{id}/notes\nAdd a note to a ticket'}]` {
+	if got := value(t, cs, SearchTool, `[(h["name"], h["doc"]) for h in api.search("note says")]`); got != `[('helpdesk.POST /tickets/{id}/notes', 'POST /tickets/{id}/notes\nAdd a note to a ticket')]` {
 		t.Errorf("search of a property of the body: %s", got)
 	}
 

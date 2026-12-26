@@ -74,6 +74,8 @@ A program reads the rest from the module `api`, which is imported already:
 
     The best matches come first: those with the most of the words in their name and that first paragraph, and of these the shortest. `api.search` returns at most 20 of them; `limit=n` returns `n`, and `limit=None` all.
 
+    The first one has `describe` too, the whole text that `api.describe` returns for it, so that a program can call it without another look. When that text is longer than 8,000 bytes, it is left out, and `api.describe` returns it.
+
 === "describe"
 
     `api.describe` writes an RPC in Python: how to call it, and the messages and enums of its request and response as `TypedDict`s and `Literal`s:
