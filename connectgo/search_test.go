@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/i2y/orochi"
 )
 
 // trackerDoc is the document of an API whose operations mention issues, in
@@ -58,7 +60,7 @@ func TestSearchOrder(t *testing.T) {
 		{`api.search("create issue", limit=0)`, "[]"},
 		{`api.search("create nothing")`, "[]"},
 		// Only the first paragraph of the description.
-		{`api.search("issue open")`, `[{'name': 'tracker.issues/create', 'doc': 'POST /issues\nCreate an issue', 'call': 'api.call("tracker.issues/create") -> None'}]`},
+		{`[(h["name"], h["doc"]) for h in api.search("issue open")]`, `[('tracker.issues/create', 'POST /issues\nCreate an issue')]`},
 		// With no words, the order of the API.
 		{`[h["name"] for h in api.search()] == [o["name"] for o in api.spec()["apis"][0]["operations"]]`, "True"},
 	} {
@@ -123,14 +125,60 @@ func TestFirstParagraph(t *testing.T) {
 
 // The search of RPCs and functions, beside that of operations.
 func TestSearchKinds(t *testing.T) {
-	call := func() string { return "how" }
 	c := &catalog{index: []entry{
-		newEntry("/shop.v1.Shop/Audit", "", "Audit checks the shop.", "/shop.v1.Shop/Audit\nAudit checks the shop.\nlamp", call),
-		newEntry("/shop.v1.Shop/ListLamps", "", "ListLamps lists the lamps\nof the shop.", "/shop.v1.Shop/ListLamps\nListLamps lists the lamps\nof the shop.", call),
-		newEntry("lamp", "", "Returns a lamp.", "api.lamp()\nReturns a lamp.", call),
+		newEntry("/shop.v1.Shop/Audit", "", "Audit checks the shop.", "/shop.v1.Shop/Audit\nAudit checks the shop.\nlamp"),
+		newEntry("/shop.v1.Shop/ListLamps", "", "ListLamps lists the lamps\nof the shop.", "/shop.v1.Shop/ListLamps\nListLamps lists the lamps\nof the shop."),
+		newEntry("lamp", "", "Returns a lamp.", "api.lamp()\nReturns a lamp."),
 	}}
-	want := []hit{{"lamp", "Returns a lamp.", "how"}, {"/shop.v1.Shop/ListLamps", "ListLamps lists the lamps of the shop.", "how"}, {"/shop.v1.Shop/Audit", "Audit checks the shop.", "how"}}
+	want := []hit{
+		{Name: "lamp", Doc: "Returns a lamp."},
+		{Name: "/shop.v1.Shop/ListLamps", Doc: "ListLamps lists the lamps of the shop."},
+		{Name: "/shop.v1.Shop/Audit", Doc: "Audit checks the shop."},
+	}
 	if got := c.search("Lamp", -1); !slices.Equal(got, want) {
 		t.Errorf("search: %q, want %q", got, want)
+	}
+}
+
+// The best hit has its whole description, unless that is too long.
+func TestSearchDescribe(t *testing.T) {
+	field := func(n int) string { return strings.Repeat("In grams. ", n) }
+	doc := func(n int) string {
+		return `{"openapi": "3.0.3", "info": {"title": "Lab", "version": "1"}, "servers": [{"url": "https://lab.example"}], "paths": {"/samples": {
+"get": {"operationId": "listSamples", "summary": "List the samples", "description": "The oldest first.\n\nThose thrown away are there too.", "responses": {"200": {"description": "The samples.",
+"content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"weight": {"type": "integer", "description": "` + field(n) + `"}}}}}}}}},
+"post": {"operationId": "addSample", "summary": "Add one of the samples", "responses": {"204": {"description": "done"}}}}}}`
+	}
+	greet := orochi.Tool{Name: "greet", Description: "greet(name)\n\nGreets.\n\nAnd waves.", Params: []string{"name"}, Call: func(context.Context, string) (string, error) { return `"hi"`, nil }}
+	for _, c := range []struct {
+		name  string
+		grams int
+		has   string
+	}{
+		{"short", 1, "True"},
+		{"long", searchDescribeMax/10 + 1, "False"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			src, err := OpenAPI(context.Background(), API{Name: "lab", Document: []byte(doc(c.grams))})
+			if err != nil {
+				t.Fatal(err)
+			}
+			cs := connectMCP(t, Config{Files: files(t), ExecOptions: std(greet)}, Server(ordersServer(newShop())), src)
+			for code, want := range map[string]string{
+				`[h["name"] for h in api.search("samples")]`:                                  "['lab.listSamples', 'lab.addSample']",
+				`["describe" in h for h in api.search("samples")]`:                            "[" + c.has + ", False]",
+				`api.search("samples")[0].get("describe") == api.describe("lab.listSamples")`: c.has,
+				`"thrown away" in api.search("samples")[0].get("describe", "")`:               c.has,
+				`"In grams." in api.search("samples", limit=1)[0].get("describe", "")`:        c.has,
+				`(h := api.search("ListOrders")[0])["describe"] == api.describe(h["name"])`:   "True",
+				`(h := api.search("greet")[0])["describe"] == api.describe("greet") != ""`:    "True",
+				`any("describe" in h for h in api.search())`:                                  "False",
+				`api.search("samples", limit=0)`:                                              "[]",
+			} {
+				if got := value(t, cs, SearchTool, code); got != want {
+					t.Errorf("%s: %s, want %s", code, got, want)
+				}
+			}
+		})
 	}
 }

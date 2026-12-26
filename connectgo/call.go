@@ -58,7 +58,7 @@ func (a *api) readTools() []orochi.Tool {
 		},
 	}, {
 		Name:        "search",
-		Description: fmt.Sprintf(`search(query="", limit=%d)`, searchLimit) + "\n\n" + `Returns the RPCs, operations and functions whose name, description or request fields have every word of query, in any case, as dicts of "name" and "doc", the first paragraph of the description. The best matches come first, at most limit of them; limit=None returns them all. The first ` + strconv.Itoa(searchCalls) + ` have "call" too, how a program calls them.`,
+		Description: fmt.Sprintf(`search(query="", limit=%d)`, searchLimit) + "\n\n" + `Returns the RPCs, operations and functions whose name, description or request fields have every word of query, in any case, as dicts of "name" and "doc", the first paragraph of the description. The best matches come first, at most limit of them; limit=None returns them all. The first one has "describe" too, the text that describe returns for it, unless that is very long.`,
 		Params:      []string{"query", "limit"},
 		Call: func(_ context.Context, args string) (string, error) {
 			var in struct {

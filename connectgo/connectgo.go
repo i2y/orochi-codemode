@@ -356,19 +356,19 @@ func (c *catalog) kinds() string {
 func describeTools(module string, cat *catalog) (search, execute string) {
 	r := strings.NewReplacer("api.", module+".", "module api", "module "+module)
 	rest := len(cat.apis) > 0
-	hits := fmt.Sprintf(`, the first paragraph of the description. The best matches come first, at most %d of them: limit=n returns n, and limit=None all. The first %d have "call" too, how to call them: the parameters with their types and defaults, and the keys of the response.`, searchLimit, searchCalls)
+	hits := fmt.Sprintf(`, the first paragraph of the description. The best matches come first, at most %d of them: limit=n returns n, and limit=None all. The first one has "describe" too, the text that api.describe returns for it, unless that is very long.`, searchLimit)
 	var b strings.Builder
 	b.WriteString(`Runs a Python 3.15 program that reads the API of this server, and returns what it prints and the value of its last expression. The program reads the API with the module api, which is imported already; it cannot call the API: call it with execute.
 
 `)
 	if rest {
 		b.WriteString(`- api.search("order cancel") returns the RPCs, operations and functions whose name, description or request fields have every word, as dicts of "name" (the procedure of an RPC, or the name of an operation or a function) and "doc"` + hits + `
-- When "call" does not say enough, print(api.describe("/package.Service/Method")) prints an RPC in Python: how to call it, and the messages and enums of its request and response as TypedDicts and Literals; the types deep in a large response are only named. describe takes the names of these, the full name of a service, a message or an enum, the name of an operation, such as "petstore.getPetById", of a REST API, of a type of one, or of a function, too.
+- For another hit, or when the first one has no "describe", print(api.describe("/package.Service/Method")) prints an RPC in Python: how to call it, and the messages and enums of its request and response as TypedDicts and Literals; the types deep in a large response are only named. describe takes the names of these, the full name of a service, a message or an enum, the name of an operation, such as "petstore.getPetById", of a REST API, of a type of one, or of a function, too.
 - api.spec() returns the whole API as a dict: "services", each with its "methods", "messages" and "enums" by their full names, "apis", each with its "operations", "schemas" by their names, and "functions".
 `)
 	} else {
 		b.WriteString(`- api.search("order cancel") returns the RPCs and functions whose name, description or request fields have every word, as dicts of "name" (the procedure of an RPC, or the name of a function) and "doc"` + hits + `
-- When "call" does not say enough, print(api.describe("/package.Service/Method")) prints an RPC in Python: how to call it, and the messages and enums of its request and response as TypedDicts and Literals; the types deep in a large response are only named. describe takes the names of these, the full name of a service, a message or an enum, or the name of a function, too.
+- For another hit, or when the first one has no "describe", print(api.describe("/package.Service/Method")) prints an RPC in Python: how to call it, and the messages and enums of its request and response as TypedDicts and Literals; the types deep in a large response are only named. describe takes the names of these, the full name of a service, a message or an enum, or the name of a function, too.
 - api.spec() returns the whole API as a dict: "services", each with its "methods", "messages" and "enums" by their full names, and "functions".
 `)
 	}
@@ -388,7 +388,7 @@ func describeTools(module string, cat *catalog) (search, execute string) {
 - A call of an operation that fails raises api.ToolError, whose message starts with the HTTP status, such as "HTTP 404 Not Found: ...", and goes on with the body of the response.
 `)
 	}
-	b.WriteString(`- Find the ` + cat.kinds() + ` and how to call them with search first; api.search, api.describe and api.spec work here too.
+	b.WriteString(`- Find the ` + cat.kinds() + ` and their fields with search first; api.search, api.describe and api.spec work here too.
 - The names that a program defines stay for the next programs of this tool.
 - The standard library is there; NumPy and pandas are not.
 `)

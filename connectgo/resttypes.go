@@ -437,7 +437,6 @@ func pyString(s string) string {
 type pyField struct {
 	key, typ, note, doc string
 	required            bool
-	value               string // its default, if a parameter has one
 }
 
 // fields returns the keys of the TypedDict of t.
@@ -492,12 +491,10 @@ func (c *catalog) requestFields(o *operation, deps *[]*schemaType) []pyField {
 			notes[0] += ", in JSON"
 		}
 		notes = append(notes, note)
-		value := ""
 		if p.schema != nil && p.schema.Value != nil && p.schema.Value.Default != nil {
-			value = pyLiteral(p.schema.Value.Default)
-			notes = append(notes, "default "+value)
+			notes = append(notes, "default "+pyLiteral(p.schema.Value.Default))
 		}
-		out = append(out, pyField{p.key, typ, joinNotes(notes...), oneLine(p.doc), p.required, value})
+		out = append(out, pyField{p.key, typ, joinNotes(notes...), oneLine(p.doc), p.required})
 	}
 	if b := o.body; b != nil {
 		typ, note := "str", ""
@@ -509,7 +506,7 @@ func (c *catalog) requestFields(o *operation, deps *[]*schemaType) []pyField {
 		case b.kind == bodyForm:
 			typ = "dict[str, Any]"
 		}
-		out = append(out, pyField{b.key, typ, joinNotes("the body, "+baseMedia(b.media), note), oneLine(b.doc), b.required, ""})
+		out = append(out, pyField{b.key, typ, joinNotes("the body, "+baseMedia(b.media), note), oneLine(b.doc), b.required})
 	}
 	return out
 }

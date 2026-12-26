@@ -153,7 +153,7 @@ func TestOpenAPI(t *testing.T) {
 [h["name"] for h in api.search("ticket open")]`); got != "['helpdesk.openTicket']" {
 		t.Errorf("search: %s", got)
 	}
-	if got := value(t, cs, SearchTool, `api.search("note says")`); got != `[{'name': 'helpdesk.POST /tickets/{id}/notes', 'doc': 'POST /tickets/{id}/notes\nAdd a note to a ticket', 'call': 'api.call("helpdesk.POST /tickets/{id}/notes", id: int, body: PostTicketsIdNotesBody = ...) -> str'}]` {
+	if got := value(t, cs, SearchTool, `[(h["name"], h["doc"]) for h in api.search("note says")]`); got != `[('helpdesk.POST /tickets/{id}/notes', 'POST /tickets/{id}/notes\nAdd a note to a ticket')]` {
 		t.Errorf("search of a property of the body: %s", got)
 	}
 
@@ -359,7 +359,7 @@ func TestOpenAPIFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(h.executeDescription, "server-streaming") || !strings.Contains(h.executeDescription, "- Find the operations and how to call them with search first") || h.kinds != "operations" {
+	if strings.Contains(h.executeDescription, "server-streaming") || !strings.Contains(h.executeDescription, "- Find the operations and their fields with search first") || h.kinds != "operations" {
 		t.Errorf("the description of execute with only a REST API:\n%s", h.executeDescription)
 	}
 
