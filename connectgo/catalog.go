@@ -438,7 +438,8 @@ func (c *catalog) signature(m *method) string {
 }
 
 // describe returns an RPC, a service, a message or an enum, an operation,
-// a REST API or a type of one, or a function in Python.
+// a REST API or a type of one, or a function in Python. Of the types that a
+// response or a type reaches, it writes the nearest, and names the others.
 func (c *catalog) describe(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if m, ok := c.methods[strings.TrimPrefix(name, "/")]; ok {
@@ -446,7 +447,7 @@ func (c *catalog) describe(name string) (string, error) {
 		writeComment(&b, "", m.doc)
 		writeComment(&b, "", kind(m))
 		b.WriteString(c.signature(m) + "\n")
-		c.writeTypes(&b, m.desc.Input(), m.desc.Output())
+		c.writeTypes(&b, []protoreflect.Descriptor{m.desc.Input()}, []protoreflect.Descriptor{m.desc.Output()})
 		return b.String(), nil
 	}
 	if o := c.operation(name); o != nil {
@@ -472,12 +473,12 @@ func (c *catalog) describe(name string) (string, error) {
 	}
 	if full, ok := c.byName[name]; ok {
 		var b strings.Builder
-		c.writeTypes(&b, c.types[full])
+		c.writeTypes(&b, nil, []protoreflect.Descriptor{c.types[full]})
 		return strings.TrimPrefix(b.String(), "\n"), nil
 	}
 	if t, ok := c.snames[name]; ok {
 		var b strings.Builder
-		c.writeSchemaTypes(&b, []*schemaType{t})
+		c.writeSchemaTypes(&b, nil, []*schemaType{t})
 		return strings.TrimPrefix(b.String(), "\n"), nil
 	}
 	for _, f := range c.functions {
@@ -494,24 +495,66 @@ func (c *catalog) describe(name string) (string, error) {
 	return "", fmt.Errorf("no RPC, service, message, enum or function %s: find them with %s.search", name, c.module)
 }
 
-// writeTypes writes the messages and enums in roots, and those that their
-// fields reach, once each, in the order in which they are reached.
-func (c *catalog) writeTypes(b *strings.Builder, roots ...protoreflect.Descriptor) {
-	seen := map[protoreflect.FullName]bool{}
-	queue := slices.Clone(roots)
-	for len(queue) > 0 {
-		d := queue[0]
-		queue = queue[1:]
-		if _, ok := c.types[d.FullName()]; !ok || seen[d.FullName()] {
+// describeMax is the length in bytes of the types of a response after which
+// describe starts no other, and only names the rest: a response of a large
+// API reaches dozens of types, of which a program reads a few fields. It is a
+// length and not a depth, since the first type of many responses only wraps
+// the one that matters, as ListOrdersResponse does the orders.
+const describeMax = 2000
+
+// writeNearest writes the types in request and all those that they reach,
+// which a program needs to make a request, and those in response and the
+// nearest of those that they reach, until these have describeMax bytes. Each
+// is written once, in the order in which they are reached, and a comment
+// names those that are left out. write writes a type and returns the types
+// that it names; name returns the name of a type, which no other has.
+func writeNearest[T any](b *strings.Builder, module string, request, response []T, write func(*strings.Builder, T) []T, name func(T) string) {
+	needed := map[string]bool{}
+	for queue := slices.Clone(request); len(queue) > 0; queue = queue[1:] {
+		if n := name(queue[0]); !needed[n] {
+			needed[n] = true
+			queue = append(queue, write(new(strings.Builder), queue[0])...)
+		}
+	}
+	size := 0 // of the types that only the response reaches
+	seen := map[string]bool{}
+	var left []string
+	for queue := slices.Concat(request, response); len(queue) > 0; queue = queue[1:] {
+		n := name(queue[0])
+		if seen[n] {
 			continue
 		}
-		seen[d.FullName()] = true
+		seen[n] = true
+		if !needed[n] && size >= describeMax {
+			left = append(left, n)
+			continue
+		}
 		b.WriteString("\n")
+		start := b.Len()
+		queue = append(queue, write(b, queue[0])...)
+		if !needed[n] {
+			size += b.Len() - start
+		}
+	}
+	if len(left) > 0 {
+		b.WriteString("\n")
+		writeComment(b, "", module+".describe(name) gives each of the types that are not here: "+strings.Join(left, ", "))
+	}
+}
+
+// writeTypes writes the messages and enums of a request and a response, and
+// those that their fields reach, as writeNearest does.
+func (c *catalog) writeTypes(b *strings.Builder, request, response []protoreflect.Descriptor) {
+	reached := func(ds []protoreflect.Descriptor) []protoreflect.Descriptor {
+		return slices.DeleteFunc(slices.Clone(ds), func(d protoreflect.Descriptor) bool { return c.types[d.FullName()] == nil })
+	}
+	writeNearest(b, c.module, reached(request), reached(response), func(b *strings.Builder, d protoreflect.Descriptor) []protoreflect.Descriptor {
 		switch d := d.(type) {
 		case protoreflect.EnumDescriptor:
 			c.writeEnum(b, d)
 		case protoreflect.MessageDescriptor:
 			c.writeMessage(b, d)
+			var deps []protoreflect.Descriptor
 			fields := d.Fields()
 			for i := range fields.Len() {
 				fd := fields.Get(i)
@@ -519,13 +562,15 @@ func (c *catalog) writeTypes(b *strings.Builder, roots ...protoreflect.Descripto
 					fd = fd.MapValue()
 				}
 				if e := fd.Enum(); e != nil {
-					queue = append(queue, e)
+					deps = append(deps, e)
 				} else if m := fd.Message(); m != nil {
-					queue = append(queue, m)
+					deps = append(deps, m)
 				}
 			}
+			return reached(deps)
 		}
-	}
+		return nil
+	}, func(d protoreflect.Descriptor) string { return c.names[d.FullName()] })
 }
 
 func (c *catalog) writeMessage(b *strings.Builder, md protoreflect.MessageDescriptor) {

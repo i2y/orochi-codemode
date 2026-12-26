@@ -118,6 +118,8 @@ A program reads the rest from the module `api`:
         quantity: int
     ```
 
+    The types of the request are all there. Of those of the response, `api.describe` writes the nearest, and when these have 2000 bytes it only names the others, in a comment at the end. It takes their names too, such as `api.describe("Item")`.
+
 === "execute"
 
     A program of `execute` calls the RPCs of both services, and returns only the answer:

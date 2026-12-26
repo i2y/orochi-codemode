@@ -83,7 +83,7 @@ func (a *api) readTools() []orochi.Tool {
 		},
 	}, {
 		Name:        "describe",
-		Description: `describe(name)` + "\n\n" + `Returns an RPC, with the messages and enums of its request and response, a service, a message or an enum, an operation of a REST API, with the types of its request and response, a REST API or a type, or a function, in Python. name is a procedure, such as "/package.Service/Method", a full name, or the name of an operation, such as "petstore.getPetById", of a REST API, of a type or of a function.`,
+		Description: `describe(name)` + "\n\n" + `Returns an RPC, with the messages and enums of its request and response, a service, a message or an enum, an operation of a REST API, with the types of its request and response, a REST API or a type, or a function, in Python. The types deep in a large response are only named: describe takes their names. name is a procedure, such as "/package.Service/Method", a full name, or the name of an operation, such as "petstore.getPetById", of a REST API, of a type or of a function.`,
 		Params:      []string{"name"},
 		Call: func(_ context.Context, args string) (string, error) {
 			var in struct {
