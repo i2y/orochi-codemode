@@ -58,7 +58,7 @@ func TestSearchOrder(t *testing.T) {
 		{`api.search("create issue", limit=0)`, "[]"},
 		{`api.search("create nothing")`, "[]"},
 		// Only the first paragraph of the description.
-		{`api.search("issue open")`, `[{'name': 'tracker.issues/create', 'doc': 'POST /issues\nCreate an issue'}]`},
+		{`api.search("issue open")`, `[{'name': 'tracker.issues/create', 'doc': 'POST /issues\nCreate an issue', 'call': 'api.call("tracker.issues/create") -> None'}]`},
 		// With no words, the order of the API.
 		{`[h["name"] for h in api.search()] == [o["name"] for o in api.spec()["apis"][0]["operations"]]`, "True"},
 	} {
@@ -123,12 +123,13 @@ func TestFirstParagraph(t *testing.T) {
 
 // The search of RPCs and functions, beside that of operations.
 func TestSearchKinds(t *testing.T) {
+	call := func() string { return "how" }
 	c := &catalog{index: []entry{
-		newEntry("/shop.v1.Shop/Audit", "", "Audit checks the shop.", "/shop.v1.Shop/Audit\nAudit checks the shop.\nlamp"),
-		newEntry("/shop.v1.Shop/ListLamps", "", "ListLamps lists the lamps\nof the shop.", "/shop.v1.Shop/ListLamps\nListLamps lists the lamps\nof the shop."),
-		newEntry("lamp", "", "Returns a lamp.", "api.lamp()\nReturns a lamp."),
+		newEntry("/shop.v1.Shop/Audit", "", "Audit checks the shop.", "/shop.v1.Shop/Audit\nAudit checks the shop.\nlamp", call),
+		newEntry("/shop.v1.Shop/ListLamps", "", "ListLamps lists the lamps\nof the shop.", "/shop.v1.Shop/ListLamps\nListLamps lists the lamps\nof the shop.", call),
+		newEntry("lamp", "", "Returns a lamp.", "api.lamp()\nReturns a lamp.", call),
 	}}
-	want := []hit{{"lamp", "Returns a lamp."}, {"/shop.v1.Shop/ListLamps", "ListLamps lists the lamps of the shop."}, {"/shop.v1.Shop/Audit", "Audit checks the shop."}}
+	want := []hit{{"lamp", "Returns a lamp.", "how"}, {"/shop.v1.Shop/ListLamps", "ListLamps lists the lamps of the shop.", "how"}, {"/shop.v1.Shop/Audit", "Audit checks the shop.", "how"}}
 	if got := c.search("Lamp", -1); !slices.Equal(got, want) {
 		t.Errorf("search: %q, want %q", got, want)
 	}

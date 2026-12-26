@@ -74,9 +74,21 @@ A program reads the rest from the module `api`, which is imported already:
 
     The best matches come first: those with the most of the words in their name and that first paragraph, and of these the shortest. `api.search` returns at most 20 of them; `limit=n` returns `n`, and `limit=None` all.
 
+    The first 3 have `call` too, how a program calls them, in a line: the parameters with their types and defaults, and the keys of the response. `...` is the default of a parameter that can be left out and has no other. It often saves the program a `describe`:
+
+    ```python
+    print(api.search("customer", limit=1)[0]["call"])
+    print(api.search("list orders", limit=1)[0]["call"])
+    ```
+
+    ```text
+    api.call("/customers.v1.CustomerService/GetCustomer", name: str = ...) -> {name, city, points}
+    api.call("/orders.v1.OrderService/ListOrders", customer: str = ..., status: Status = ...) -> {orders}
+    ```
+
 === "describe"
 
-    `api.describe` writes an RPC in Python: how to call it, and the messages and enums of its request and response as `TypedDict`s and `Literal`s:
+    `api.describe` writes an RPC in Python, with the comments and the types that `call` leaves out: how to call it, and the messages and enums of its request and response as `TypedDict`s and `Literal`s:
 
     ```python
     print(api.describe("/orders.v1.OrderService/ListOrders"))
