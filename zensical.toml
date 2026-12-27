@@ -26,6 +26,7 @@ nav = [
     { "From an Executor" = "guide/executor.md" },
     { "Sessions" = "guide/sessions.md" },
     { "The sandbox and the limits" = "guide/limits.md" },
+    { "What Code Mode saves" = "guide/measurements.md" },
   ] },
   { "Frameworks" = [
     "frameworks/index.md",

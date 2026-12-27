@@ -98,4 +98,6 @@ Where the framework marks a failed tool result for the model, a program that did
 - **A smaller context.** The data of the calls stays in the program. The model gets the answer, not every order that led to it.
 - **Code that the model knows.** Models write Python well, and they can join, filter and count in it without a tool for each.
 
+This pays when an answer needs many calls or many records. For a single lookup it does not: [What Code Mode saves](measurements.md) has the numbers.
+
 The program runs under orochi's sandbox, which lets it reach no file, no host and no process unless you allow it, and under limits of time, steps, output and tool calls. [The sandbox and the limits](limits.md) has them.
