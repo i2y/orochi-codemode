@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/i2y/orochi v0.23.0
-	github.com/i2y/orochi-codemode v0.2.5
+	github.com/i2y/orochi-codemode v0.2.6
 	github.com/microsoft/agent-framework-go v0.4.0
 )
 
